@@ -50,8 +50,9 @@ func OpenSender(config *Config, log *slog.Logger) (send.Sender, error) {
 	return &rawSender{config: &cfg, log: log}, nil
 }
 
-// wantsStartTLS mirrors the sendmail action: upgrade when forced, or
-// opportunistically on the usual submission/relay ports.
+// wantsStartTLS is the upgrade rule shared by testauth, sendmail and the raw
+// sender: upgrade when forced, or opportunistically on the usual
+// submission/relay ports.
 func wantsStartTLS(c *Config) bool {
 	if c.SMTPS || c.NoStartTLS {
 		return false
