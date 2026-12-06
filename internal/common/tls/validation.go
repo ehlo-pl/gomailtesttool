@@ -136,8 +136,11 @@ func CheckTLSWarnings(tlsInfo *TLSInfo, certInfo *CertificateInfo, skipVerify bo
 		}
 
 		// Weak public key
-		if certInfo.PublicKeySize < 2048 && certInfo.PublicKeySize > 0 {
-			warnings = append(warnings, fmt.Sprintf("Weak public key size: %d bits (2048+ recommended)", certInfo.PublicKeySize))
+		// The size threshold depends on the algorithm: 2048 bits is the RSA/DSA
+		// minimum, while a 256-bit ECDSA or Ed25519 key is strong.
+		if certInfo.PublicKeySize > 0 && certInfo.PublicKeySize < minKeyBits(certInfo.PublicKeyAlgorithm) {
+			warnings = append(warnings, fmt.Sprintf("Weak public key size: %d bits (%d+ recommended for %s)",
+				certInfo.PublicKeySize, minKeyBits(certInfo.PublicKeyAlgorithm), certInfo.PublicKeyAlgorithm))
 		}
 
 		// Short validity period (potentially suspicious)
@@ -170,4 +173,17 @@ func GetTLSRecommendations(tlsInfo *TLSInfo) []string {
 	}
 
 	return recommendations
+}
+
+// minKeyBits returns the smallest public key size, in bits, considered strong
+// for the given x509 public key algorithm name.
+func minKeyBits(algorithm string) int {
+	switch algorithm {
+	case "ECDSA":
+		return 224 // P-256 (256 bits) is roughly RSA 3072
+	case "Ed25519":
+		return 255
+	default: // RSA, DSA and unknown algorithms
+		return 2048
+	}
 }

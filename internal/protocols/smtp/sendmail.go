@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"log/slog"
 	"regexp"
@@ -127,9 +128,8 @@ func SendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 		if config.VerboseMode && tlsState != nil {
 			displayComprehensiveTLSInfo(tlsState, client.GetHost(), config.VerboseMode)
 		}
-	} else if !config.NoStartTLS && (config.Port == 25 || config.Port == 587 || config.Port == 2525 || config.Port == 2526 || config.Port == 1025) && caps.SupportsSTARTTLS() {
-		// STARTTLS if on common SMTP submission ports and available
-		// Ports: 25 (SMTP), 587 (Submission), 2525/2526 (Alternative submission), 1025 (Testing/Alt)
+	} else if needsStartTLS(config, caps, hasCredentials(config)) && caps.SupportsSTARTTLS() {
+		// STARTTLS if forced, available on a common SMTP port, or needed to get AUTH
 		fmt.Println("Upgrading to TLS...")
 		tlsVersion := tlsutil.ParseTLSVersion(config.TLSVersion)
 		tlsConfig := &tls.Config{
@@ -165,10 +165,22 @@ func SendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 		if err != nil {
 			return fmt.Errorf("EHLO on encrypted connection failed: %w", err)
 		}
+	} else if config.StartTLS {
+		msg := "STARTTLS required but not offered by the server"
+		fmt.Printf("✗ %s\n", msg)
+		if logErr := writeSMTPCSVRow(csvLogger, []string{
+			config.Action, "FAILURE", config.Host, fmt.Sprintf("%d", config.Port),
+			config.ConnectAddress, config.From, strings.Join(config.To, ", "), strings.Join(config.Cc, ", "), strings.Join(config.Bcc, ", "), config.Subject, bodyType, attachmentCountStr, "", "",
+			"", "", "", "", "", "", "", "", "", // No TLS info without STARTTLS
+			msg,
+		}); logErr != nil {
+			logger.LogError(slogLogger, "Failed to write CSV row", "error", logErr)
+		}
+		return errors.New(msg)
 	}
 
 	// Authenticate if credentials provided (password or access token)
-	if config.Username != "" && (config.Password != "" || config.AccessToken != "") {
+	if hasCredentials(config) {
 		fmt.Println("Authenticating...")
 		authMechanisms := caps.GetAuthMechanisms()
 		methodToUse := selectAuthMechanism([]string{config.AuthMethod}, authMechanisms, config.AccessToken != "")

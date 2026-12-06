@@ -91,25 +91,6 @@ func testAuth(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 		return err
 	}
 
-	// Check for AUTH capability
-	authMechanisms := caps.GetAuthMechanisms()
-	if len(authMechanisms) == 0 {
-		msg := "Server does not advertise AUTH capability"
-		fmt.Printf("✗ %s\n", msg)
-		logger.LogWarn(slogLogger, msg)
-		if logErr := csvLogger.WriteRow([]string{
-			config.Action, "FAILURE", config.Host, fmt.Sprintf("%d", config.Port),
-			config.ConnectAddress, config.Username, "none", "", "FAILURE",
-			"", "", "", "", "", "", "", "", "", // No TLS info yet
-			msg,
-		}); logErr != nil {
-			logger.LogError(slogLogger, "Failed to write CSV row", "error", logErr)
-		}
-		return fmt.Errorf("server does not advertise AUTH capability")
-	}
-
-	fmt.Printf("✓ Server supports AUTH mechanisms: %s\n\n", strings.Join(authMechanisms, ", "))
-
 	// Handle TLS: either already established via SMTPS, or upgrade via STARTTLS
 	var tlsState *tls.ConnectionState
 	if config.SMTPS {
@@ -118,8 +99,8 @@ func testAuth(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 		if config.VerboseMode && tlsState != nil {
 			displayComprehensiveTLSInfo(tlsState, client.GetHost(), config.VerboseMode)
 		}
-	} else if !config.NoStartTLS && (config.Port == 25 || config.Port == 587) && caps.SupportsSTARTTLS() {
-		// STARTTLS if on port 25/587 and available
+	} else if needsStartTLS(config, caps, true) && caps.SupportsSTARTTLS() {
+		// STARTTLS if forced, available on a common SMTP port, or needed to get AUTH
 		fmt.Println("Upgrading to TLS before authentication...")
 		tlsVersion := tlsutil.ParseTLSVersion(config.TLSVersion)
 		tlsConfig := &tls.Config{
@@ -134,7 +115,7 @@ func testAuth(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 			logger.LogError(slogLogger, "STARTTLS failed", "error", err)
 			if logErr := csvLogger.WriteRow([]string{
 				config.Action, "FAILURE", config.Host, fmt.Sprintf("%d", config.Port),
-				config.ConnectAddress, config.Username, strings.Join(authMechanisms, ", "), "", "FAILURE",
+				config.ConnectAddress, config.Username, "", "", "FAILURE",
 				"", "", "", "", "", "", "", "", "", // No TLS info on STARTTLS failure
 				fmt.Sprintf("STARTTLS failed: %v", err),
 			}); logErr != nil {
@@ -155,8 +136,42 @@ func testAuth(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 		if err != nil {
 			return fmt.Errorf("EHLO on encrypted connection failed: %w", err)
 		}
-		authMechanisms = caps.GetAuthMechanisms()
+	} else if config.StartTLS {
+		msg := "STARTTLS required but not offered by the server"
+		fmt.Printf("✗ %s\n", msg)
+		if logErr := csvLogger.WriteRow([]string{
+			config.Action, "FAILURE", config.Host, fmt.Sprintf("%d", config.Port),
+			config.ConnectAddress, config.Username, "", "", "FAILURE",
+			"", "", "", "", "", "", "", "", "", // No TLS info without STARTTLS
+			msg,
+		}); logErr != nil {
+			logger.LogError(slogLogger, "Failed to write CSV row", "error", logErr)
+		}
+		return errors.New(msg)
 	}
+
+	// Check for AUTH capability. This must follow the TLS upgrade: many
+	// servers advertise AUTH only on an encrypted connection.
+	authMechanisms := caps.GetAuthMechanisms()
+	if len(authMechanisms) == 0 {
+		msg := "Server does not advertise AUTH capability"
+		fmt.Printf("✗ %s\n", msg)
+		logger.LogWarn(slogLogger, msg)
+		tlsData := formatTLSInfoForCSV(tlsState, client.GetHost())
+		if logErr := csvLogger.WriteRow([]string{
+			config.Action, "FAILURE", config.Host, fmt.Sprintf("%d", config.Port),
+			config.ConnectAddress, config.Username, "none", "", "FAILURE",
+			tlsData.TLSVersion, tlsData.CipherSuite, tlsData.CipherStrength,
+			tlsData.CertSubject, tlsData.CertIssuer, tlsData.CertSANs,
+			tlsData.CertValidFrom, tlsData.CertValidTo, tlsData.VerificationStatus,
+			msg,
+		}); logErr != nil {
+			logger.LogError(slogLogger, "Failed to write CSV row", "error", logErr)
+		}
+		return fmt.Errorf("server does not advertise AUTH capability")
+	}
+
+	fmt.Printf("✓ Server supports AUTH mechanisms: %s\n\n", strings.Join(authMechanisms, ", "))
 
 	// Determine auth method to use
 	var methodsToTry []string

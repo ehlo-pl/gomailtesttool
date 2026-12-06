@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"mime/multipart"
+	"mime/quotedprintable"
 	"net/textproto"
 	"regexp"
 	"strings"
@@ -122,10 +123,10 @@ func Build(m Message) ([]byte, error) {
 	hasExtras := m.HTMLBody != "" || len(m.Attachments) > 0 || len(m.Inline) > 0 || len(m.Headers) > 0
 
 	contentType := "text/plain; charset=UTF-8"
-	body := []byte(m.TextBody)
+	cte, body := encodeText(m.TextBody)
 	if hasExtras {
 		var err error
-		contentType, body, err = buildBody(m.TextBody, m.HTMLBody, m.Inline, m.Attachments)
+		contentType, cte, body, err = buildBody(m.TextBody, m.HTMLBody, m.Inline, m.Attachments)
 		if err != nil {
 			return nil, err
 		}
@@ -151,6 +152,9 @@ func Build(m Message) ([]byte, error) {
 	}
 	buf.WriteString("MIME-Version: 1.0\r\n")
 	fmt.Fprintf(&buf, "Content-Type: %s\r\n", contentType)
+	if cte != "" {
+		fmt.Fprintf(&buf, "Content-Transfer-Encoding: %s\r\n", cte)
+	}
 	buf.WriteString("\r\n")
 	buf.Write(body)
 	if !hasExtras {
@@ -173,122 +177,127 @@ func Build(m Message) ([]byte, error) {
 //	    inline attachment parts (cid:...)
 //	  attachment parts
 //
-// It returns the Content-Type header value and body bytes for the outermost part.
-func buildBody(textBody, htmlBody string, inline, attachments []email.Attachment) (string, []byte, error) {
-	contentType, body, err := textOrAlternativePart(textBody, htmlBody)
+// It returns the Content-Type header value, the Content-Transfer-Encoding
+// header value (empty when none is needed) and body bytes for the outermost
+// part.
+func buildBody(textBody, htmlBody string, inline, attachments []email.Attachment) (string, string, []byte, error) {
+	contentType, cte, body, err := textOrAlternativePart(textBody, htmlBody)
 	if err != nil {
-		return "", nil, err
+		return "", "", nil, err
 	}
 
-	contentType, body, err = wrapRelatedPart(contentType, body, inline)
+	contentType, cte, body, err = wrapPart("multipart/related", contentType, cte, body, inline)
 	if err != nil {
-		return "", nil, err
+		return "", "", nil, err
 	}
 
-	return wrapMixedPart(contentType, body, attachments)
+	return wrapPart("multipart/mixed", contentType, cte, body, attachments)
+}
+
+// maxLineLength is the RFC 5321 limit on a message line, excluding the CRLF.
+const maxLineLength = 998
+
+// encodeText returns the Content-Transfer-Encoding and body for a text part.
+// Text with a line longer than maxLineLength (a Wikipedia paragraph, say) is
+// quoted-printable encoded so servers do not reject it with "line too long";
+// anything else is passed through unchanged.
+func encodeText(s string) (string, []byte) {
+	long := false
+	for _, line := range strings.Split(s, "\n") {
+		if len(strings.TrimSuffix(line, "\r")) > maxLineLength {
+			long = true
+			break
+		}
+	}
+	if !long {
+		return "", []byte(s)
+	}
+	var buf bytes.Buffer
+	w := quotedprintable.NewWriter(&buf)
+	_, _ = w.Write([]byte(s))
+	_ = w.Close()
+	return "quoted-printable", buf.Bytes()
+}
+
+// textPartHeader builds the header of a text part.
+func textPartHeader(contentType, cte string) textproto.MIMEHeader {
+	h := textproto.MIMEHeader{"Content-Type": {contentType}}
+	if cte != "" {
+		h["Content-Transfer-Encoding"] = []string{cte}
+	}
+	return h
 }
 
 // textOrAlternativePart returns a single text/plain or text/html part, or
 // (if both bodies are provided) a multipart/alternative wrapping both.
-func textOrAlternativePart(textBody, htmlBody string) (string, []byte, error) {
+func textOrAlternativePart(textBody, htmlBody string) (string, string, []byte, error) {
 	if textBody != "" && htmlBody != "" {
 		var buf bytes.Buffer
 		mw := multipart.NewWriter(&buf)
 
-		textHeader := textproto.MIMEHeader{"Content-Type": {"text/plain; charset=UTF-8"}}
-		pw, err := mw.CreatePart(textHeader)
+		cte, body := encodeText(textBody)
+		pw, err := mw.CreatePart(textPartHeader("text/plain; charset=UTF-8", cte))
 		if err != nil {
-			return "", nil, err
+			return "", "", nil, err
 		}
-		if _, err := pw.Write([]byte(textBody)); err != nil {
-			return "", nil, err
+		if _, err := pw.Write(body); err != nil {
+			return "", "", nil, err
 		}
 
-		htmlHeader := textproto.MIMEHeader{"Content-Type": {"text/html; charset=UTF-8"}}
-		pw, err = mw.CreatePart(htmlHeader)
+		cte, body = encodeText(htmlBody)
+		pw, err = mw.CreatePart(textPartHeader("text/html; charset=UTF-8", cte))
 		if err != nil {
-			return "", nil, err
+			return "", "", nil, err
 		}
-		if _, err := pw.Write([]byte(htmlBody)); err != nil {
-			return "", nil, err
+		if _, err := pw.Write(body); err != nil {
+			return "", "", nil, err
 		}
 
 		if err := mw.Close(); err != nil {
-			return "", nil, err
+			return "", "", nil, err
 		}
-		return fmt.Sprintf("multipart/alternative; boundary=%s", mw.Boundary()), buf.Bytes(), nil
+		return fmt.Sprintf("multipart/alternative; boundary=%s", mw.Boundary()), "", buf.Bytes(), nil
 	}
 
 	if htmlBody != "" {
-		return "text/html; charset=UTF-8", []byte(htmlBody), nil
+		cte, body := encodeText(htmlBody)
+		return "text/html; charset=UTF-8", cte, body, nil
 	}
 
-	return "text/plain; charset=UTF-8", []byte(textBody), nil
+	cte, body := encodeText(textBody)
+	return "text/plain; charset=UTF-8", cte, body, nil
 }
 
-// wrapRelatedPart wraps the given part in a multipart/related part alongside
-// inline attachments. If there are no inline attachments, the part is returned
+// wrapPart wraps the given part in a multipart (related or mixed) part
+// alongside attachments. If there are no attachments, the part is returned
 // unchanged.
-func wrapRelatedPart(contentType string, body []byte, inline []email.Attachment) (string, []byte, error) {
-	if len(inline) == 0 {
-		return contentType, body, nil
-	}
-
-	var buf bytes.Buffer
-	mw := multipart.NewWriter(&buf)
-
-	header := textproto.MIMEHeader{"Content-Type": {contentType}}
-	pw, err := mw.CreatePart(header)
-	if err != nil {
-		return "", nil, err
-	}
-	if _, err := pw.Write(body); err != nil {
-		return "", nil, err
-	}
-
-	for _, att := range inline {
-		if err := writeAttachmentPart(mw, att); err != nil {
-			return "", nil, err
-		}
-	}
-
-	if err := mw.Close(); err != nil {
-		return "", nil, err
-	}
-
-	return fmt.Sprintf("multipart/related; boundary=%s", mw.Boundary()), buf.Bytes(), nil
-}
-
-// wrapMixedPart wraps the given part in a multipart/mixed part alongside file
-// attachments. If there are no attachments, the part is returned unchanged.
-func wrapMixedPart(contentType string, body []byte, attachments []email.Attachment) (string, []byte, error) {
+func wrapPart(multipartType, contentType, cte string, body []byte, attachments []email.Attachment) (string, string, []byte, error) {
 	if len(attachments) == 0 {
-		return contentType, body, nil
+		return contentType, cte, body, nil
 	}
 
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 
-	header := textproto.MIMEHeader{"Content-Type": {contentType}}
-	pw, err := mw.CreatePart(header)
+	pw, err := mw.CreatePart(textPartHeader(contentType, cte))
 	if err != nil {
-		return "", nil, err
+		return "", "", nil, err
 	}
 	if _, err := pw.Write(body); err != nil {
-		return "", nil, err
+		return "", "", nil, err
 	}
 
 	for _, att := range attachments {
 		if err := writeAttachmentPart(mw, att); err != nil {
-			return "", nil, err
+			return "", "", nil, err
 		}
 	}
 
 	if err := mw.Close(); err != nil {
-		return "", nil, err
+		return "", "", nil, err
 	}
 
-	return fmt.Sprintf("multipart/mixed; boundary=%s", mw.Boundary()), buf.Bytes(), nil
+	return fmt.Sprintf("%s; boundary=%s", multipartType, mw.Boundary()), "", buf.Bytes(), nil
 }
 
 // writeAttachmentPart writes a single base64-encoded attachment part (inline or

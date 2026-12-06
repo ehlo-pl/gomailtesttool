@@ -193,7 +193,7 @@ Hello {{.Name}}, this message came from an EML template.
 | `--authmethod` | Auth method: PLAIN, LOGIN, CRAM-MD5, NTLM, GSSAPI, XOAUTH2, OAUTHBEARER, auto | `SMTPAUTHMETHOD` | auto |
 | `--realm` | Kerberos realm for GSSAPI (auto-extracted from `user@REALM` if omitted) | `SMTPREALM` | — |
 | `--kdc` | KDC address for GSSAPI (uses DNS SRV if omitted) | `SMTPKDC` | — |
-| `--starttls` | Force STARTTLS usage | `SMTPSTARTTLS` | false |
+| `--starttls` | Require STARTTLS on any port; fails if the server does not offer it. Without it, `testauth`/`sendmail` upgrade when offered on ports 25, 587, 2525, 2526, 1025, and on any port when authenticating to a server that advertises `AUTH` only after STARTTLS | `SMTPSTARTTLS` | false |
 | `--smtps` | Use implicit TLS (port 465) | `SMTPSMTPS` | false |
 | `--no-starttls` | Force plain connection: disable STARTTLS (including the automatic upgrade `sendmail`/`testauth` perform when the server advertises it); errors if `--starttls` is also set | `SMTPNOSTARTTLS` | false |
 | `--no-smtps` | Force plain connection: errors if `--smtps` is also set | `SMTPNOSMTPS` | false |
