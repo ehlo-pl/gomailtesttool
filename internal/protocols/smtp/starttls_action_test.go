@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ehlo-pl/gomailtesttool/internal/common/send"
 )
 
 // startTLSServer serves one connection and advertises AUTH only after STARTTLS,
@@ -116,6 +118,41 @@ func TestActionsForcedSTARTTLS(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Without --starttls, a nonstandard port is still upgraded when AUTH is only
+// available on the encrypted connection.
+func TestActionsUpgradeToObtainAUTH(t *testing.T) {
+	actions := map[string]func(*Config) error{
+		ActionTestAuth: func(c *Config) error {
+			return testAuth(context.Background(), c, &noopCSV{}, slog.New(slog.DiscardHandler))
+		},
+		ActionSendMail: func(c *Config) error {
+			return SendMail(context.Background(), c, nil, slog.New(slog.DiscardHandler))
+		},
+		"sendraw": func(c *Config) error {
+			s, err := OpenSender(c, nil)
+			if err != nil {
+				return err
+			}
+			_, err = s.Send(context.Background(), send.Message{From: c.From, To: c.To, Raw: []byte("Subject: t\r\n\r\nb\r\n")})
+			return err
+		},
+	}
+	for action, run := range actions {
+		t.Run(action, func(t *testing.T) {
+			cfg := NewConfig()
+			cfg.Action = action
+			cfg.Host, cfg.Port, cfg.Timeout = "127.0.0.1", startTLSServer(t, true), 5*time.Second
+			cfg.SkipVerify = true
+			cfg.Username, cfg.Password, cfg.AuthMethod = "u", "p", "PLAIN"
+			cfg.From, cfg.To = "a@example.com", []string{"b@example.com"}
+
+			if err := run(cfg); err != nil {
+				t.Fatalf("error = %v, want success", err)
+			}
+		})
 	}
 }
 

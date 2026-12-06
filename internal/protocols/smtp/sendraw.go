@@ -10,6 +10,7 @@ import (
 	"github.com/ehlo-pl/gomailtesttool/internal/common/security"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/send"
 	tlsutil "github.com/ehlo-pl/gomailtesttool/internal/common/tls"
+	"github.com/ehlo-pl/gomailtesttool/internal/smtp/protocol"
 )
 
 // ehloName is the name announced in EHLO (same as the sendmail action).
@@ -67,6 +68,22 @@ func wantsStartTLS(c *Config) bool {
 	return false
 }
 
+// needsStartTLS extends wantsStartTLS for sessions that authenticate: on any
+// port, upgrade when AUTH is missing from the plaintext EHLO but STARTTLS is
+// offered, since many servers advertise AUTH only on an encrypted connection.
+func needsStartTLS(c *Config, caps protocol.Capabilities, authenticating bool) bool {
+	if wantsStartTLS(c) {
+		return true
+	}
+	return authenticating && !c.SMTPS && !c.NoStartTLS &&
+		caps.SupportsSTARTTLS() && len(caps.GetAuthMechanisms()) == 0
+}
+
+// hasCredentials reports whether sendmail and the raw sender will authenticate.
+func hasCredentials(c *Config) bool {
+	return c.Username != "" && (c.Password != "" || c.AccessToken != "")
+}
+
 // Send connects, upgrades to TLS when available, authenticates when
 // credentials are configured and submits m.Raw.
 func (s *rawSender) Send(ctx context.Context, m send.Message) (send.Result, error) {
@@ -100,7 +117,7 @@ func (s *rawSender) Send(ctx context.Context, m send.Message) (send.Result, erro
 		return res, err
 	}
 
-	if wantsStartTLS(&cfg) {
+	if needsStartTLS(&cfg, caps, hasCredentials(&cfg)) {
 		switch {
 		case caps.SupportsSTARTTLS():
 			v := tlsutil.ParseTLSVersion(cfg.TLSVersion)
@@ -123,7 +140,7 @@ func (s *rawSender) Send(ctx context.Context, m send.Message) (send.Result, erro
 		res.TLSVersion = tlsutil.TLSVersionString(st.Version)
 	}
 
-	if cfg.Username != "" && (cfg.Password != "" || cfg.AccessToken != "") {
+	if hasCredentials(&cfg) {
 		method := selectAuthMechanism([]string{cfg.AuthMethod}, caps.GetAuthMechanisms(), cfg.AccessToken != "")
 		if method == "" {
 			return res, errors.New("no compatible authentication mechanism found")

@@ -128,8 +128,8 @@ func SendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 		if config.VerboseMode && tlsState != nil {
 			displayComprehensiveTLSInfo(tlsState, client.GetHost(), config.VerboseMode)
 		}
-	} else if wantsStartTLS(config) && caps.SupportsSTARTTLS() {
-		// STARTTLS if forced, or available on a common SMTP port
+	} else if needsStartTLS(config, caps, hasCredentials(config)) && caps.SupportsSTARTTLS() {
+		// STARTTLS if forced, available on a common SMTP port, or needed to get AUTH
 		fmt.Println("Upgrading to TLS...")
 		tlsVersion := tlsutil.ParseTLSVersion(config.TLSVersion)
 		tlsConfig := &tls.Config{
@@ -180,7 +180,7 @@ func SendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 	}
 
 	// Authenticate if credentials provided (password or access token)
-	if config.Username != "" && (config.Password != "" || config.AccessToken != "") {
+	if hasCredentials(config) {
 		fmt.Println("Authenticating...")
 		authMechanisms := caps.GetAuthMechanisms()
 		methodToUse := selectAuthMechanism([]string{config.AuthMethod}, authMechanisms, config.AccessToken != "")

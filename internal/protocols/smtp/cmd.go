@@ -137,7 +137,8 @@ func newTestAuthCmd(v *viper.Viper) *cobra.Command {
 		Long: `Authenticate to the SMTP server using the configured credentials and auth method.
 Supports PLAIN, LOGIN, CRAM-MD5, and XOAUTH2 (OAuth2 bearer token).
 Automatically upgrades to TLS via STARTTLS when available on ports
-25/587/2525/2526/1025; use --starttls to require it on any port.`,
+25/587/2525/2526/1025, and on any port when the server advertises AUTH only
+after STARTTLS; use --starttls to require it.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			_ = v.BindPFlags(cmd.Flags())
 			_ = v.BindPFlags(cmd.InheritedFlags())

@@ -160,3 +160,17 @@ func TestAnalyzeCertificateChain_WeakKey(t *testing.T) {
 		t.Errorf("expected weak key warning, got %v", warnings)
 	}
 }
+
+func TestCheckTLSWarnings_ECDSAKeyNotWeak(t *testing.T) {
+	info := &CertificateInfo{PublicKeyAlgorithm: "ECDSA", PublicKeySize: 256, ValidFrom: time.Now().Add(-time.Hour), ValidTo: time.Now().Add(24 * time.Hour)}
+	warnings := CheckTLSWarnings(&TLSInfo{Version: "TLS 1.3", CipherSuiteStrength: "strong"}, info, false)
+	if containsSubstr(warnings, "Weak public key") {
+		t.Errorf("256-bit ECDSA key must not be flagged weak, got %v", warnings)
+	}
+
+	info.PublicKeySize = 160
+	warnings = CheckTLSWarnings(&TLSInfo{Version: "TLS 1.3", CipherSuiteStrength: "strong"}, info, false)
+	if !containsSubstr(warnings, "Weak public key") {
+		t.Errorf("160-bit ECDSA key should be flagged weak, got %v", warnings)
+	}
+}

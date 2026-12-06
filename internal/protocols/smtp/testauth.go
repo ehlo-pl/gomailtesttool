@@ -99,8 +99,8 @@ func testAuth(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 		if config.VerboseMode && tlsState != nil {
 			displayComprehensiveTLSInfo(tlsState, client.GetHost(), config.VerboseMode)
 		}
-	} else if wantsStartTLS(config) && caps.SupportsSTARTTLS() {
-		// STARTTLS if forced, or available on a common SMTP port
+	} else if needsStartTLS(config, caps, true) && caps.SupportsSTARTTLS() {
+		// STARTTLS if forced, available on a common SMTP port, or needed to get AUTH
 		fmt.Println("Upgrading to TLS before authentication...")
 		tlsVersion := tlsutil.ParseTLSVersion(config.TLSVersion)
 		tlsConfig := &tls.Config{
