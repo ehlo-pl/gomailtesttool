@@ -55,7 +55,10 @@ func googleServices(t *testing.T, status int, body string) (*gmailapi.Service, *
 // appends to an existing file, and checks that every row matches the columns.
 func checkResultLogs(t *testing.T, action string, run func(logger.Logger)) {
 	t.Helper()
-	t.Setenv("TMPDIR", t.TempDir())
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	t.Setenv("TMP", dir)
+	t.Setenv("TEMP", dir)
 	want := len(resultColumns[action]) + 1 // timestamp
 	for _, format := range []logger.LogFormat{logger.LogFormatCSV, logger.LogFormatJSON} {
 		var counts []int
@@ -181,7 +184,10 @@ func TestResultLogs(t *testing.T) {
 }
 
 func TestSendMailLogKeepsBodySourceHistory(t *testing.T) {
-	t.Setenv("TMPDIR", t.TempDir())
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	t.Setenv("TMP", dir)
+	t.Setenv("TEMP", dir)
 	config := NewConfig()
 	config.Mailbox = "user@example.com"
 	config.To = []string{"a@example.com"}
