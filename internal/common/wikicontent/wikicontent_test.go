@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -184,7 +185,7 @@ func TestFill(t *testing.T) {
 	}{
 		{name: "default subject gets unused title", url: srv.URL, source: BodySourceWikipedia, subject: testSubject, wantSubject: "Wikipedia: Binary search", wantWiki: true},
 		{name: "explicit subject kept", url: srv.URL, source: BodySourceWikipedia, subject: "Mine", wantSubject: "Mine", wantWiki: true},
-		{name: "static source untouched", url: srv.URL, source: BodySourceStatic, subject: testSubject, wantSubject: testSubject},
+		{name: "unknown source untouched", url: srv.URL, source: "", subject: testSubject, wantSubject: testSubject},
 		{name: "fetch failure falls back", url: down.URL, source: BodySourceWikipedia, subject: testSubject, wantSubject: testSubject},
 	}
 	for _, tt := range tests {
@@ -210,6 +211,59 @@ func TestFill(t *testing.T) {
 				t.Errorf("bodyHTML = %q", bodyHTML)
 			}
 		})
+	}
+}
+
+func TestFill_Static(t *testing.T) {
+	const defBody = "It's a test message, please ignore"
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+	t.Setenv("COMPUTERNAME", "HOST1")
+
+	for _, given := range []string{testSubject, "Mine"} {
+		subject, body, bodyHTML := given, defBody, ""
+		headers := []string{"X-Mine: 1"}
+		Fill(context.Background(), NewFetcher(nil), BodySourceStatic, Message{Subject: &subject, Body: &body, BodyHTML: &bodyHTML, Headers: &headers}, testSubject, History{}, quiet)
+
+		text, ok := strings.CutSuffix(body, "\n\n"+defBody)
+		if !ok || bodyHTML != "" {
+			t.Fatalf("body = %q, bodyHTML = %q", body, bodyHTML)
+		}
+		i := slices.IndexFunc(samples, func(s sample) bool { return s.body == text })
+		if i < 0 {
+			t.Fatalf("body is not a built-in sample: %q", text)
+		}
+		want := given
+		if given == testSubject {
+			want = samples[i].subject
+		}
+		if subject != want {
+			t.Errorf("subject = %q, want %q", subject, want)
+		}
+		wantHeaders := []string{"X-Mine: 1", "X-Testing: true HOST1", "Content-Language: " + samples[i].lang, "X-Content-Encoding: UTF-8"}
+		if !reflect.DeepEqual(headers, wantHeaders) {
+			t.Errorf("headers = %q, want %q", headers, wantHeaders)
+		}
+	}
+}
+
+func TestSamples(t *testing.T) {
+	if len(samples) != 20 {
+		t.Errorf("len(samples) = %d, want 20", len(samples))
+	}
+	giveaway := regexp.MustCompile(`(?i)\b(tests?|testing|examples?|samples?|fake|dummy|lorem|ipsum)\b`)
+	for _, s := range samples {
+		if s.lang == "" || strings.IndexFunc(s.subject, func(r rune) bool { return r < ' ' || r > '~' }) >= 0 {
+			t.Errorf("sample %q: missing language or subject not printable ASCII", s.subject)
+		}
+		first, _, _ := strings.Cut(s.body, "\n\n")
+		if word := giveaway.FindString(s.subject + "\n" + first); word != "" {
+			t.Errorf("%q: subject or first paragraph contains %q", s.subject, word)
+		}
+		for _, line := range strings.Split(s.body, "\n") {
+			if len(line) > 998 {
+				t.Errorf("%q: line over 998 bytes", s.subject)
+			}
+		}
 	}
 }
 

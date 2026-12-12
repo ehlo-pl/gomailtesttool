@@ -159,15 +159,20 @@ func sendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 		return err
 	}
 	attachmentsXML := buildAttachmentsXML(append(attachments, inlineAttachments...))
-	messageIDHeaderXML := ""
-	if config.MessageID != "" || config.MessageIDSuffix != "" {
-		messageID, resolveErr := mimebuilder.ResolveMessageID(config.MessageID, config.MessageIDSuffix, mimebuilder.GenerateMessageID(config.Host, "ewstool"))
-		if resolveErr != nil {
-			writeRow("FAILURE", 0, resolveErr.Error())
-			return resolveErr
-		}
-		messageIDHeaderXML = buildMessageIDHeaderXML(messageID)
+	customHeaders, err := email.ParseHeaders(config.Headers)
+	if err != nil {
+		writeRow("FAILURE", 0, err.Error())
+		return err
 	}
+	messageID := ""
+	if config.MessageID != "" || config.MessageIDSuffix != "" {
+		messageID, err = mimebuilder.ResolveMessageID(config.MessageID, config.MessageIDSuffix, mimebuilder.GenerateMessageID(config.Host, "ewstool"))
+		if err != nil {
+			writeRow("FAILURE", 0, err.Error())
+			return err
+		}
+	}
+	headersXML := buildHeadersXML(messageID, customHeaders)
 
 	// Determine body type and content.
 	bodyType := "Text"
@@ -188,7 +193,7 @@ func sendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 		xmlEscape(config.Subject),
 		bodyType,
 		xmlEscape(bodyContent),
-		messageIDHeaderXML,
+		headersXML,
 		attachmentsXML,
 		toXML,
 		ccXML,
@@ -233,11 +238,22 @@ func sendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 	return nil
 }
 
-func buildMessageIDHeaderXML(messageID string) string {
-	if messageID == "" {
+// buildHeadersXML builds the <t:InternetMessageHeaders> block: X-Message-ID
+// when messageID is set, then headers. Returns an empty string without either.
+func buildHeadersXML(messageID string, headers []email.Header) string {
+	if messageID != "" {
+		headers = append([]email.Header{{Name: "X-Message-ID", Value: "<" + messageID + ">"}}, headers...)
+	}
+	if len(headers) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("          <t:InternetMessageHeaders><t:InternetMessageHeader HeaderName=\"X-Message-ID\">%s</t:InternetMessageHeader></t:InternetMessageHeaders>\n", xmlEscape("<"+messageID+">"))
+	var b strings.Builder
+	b.WriteString("          <t:InternetMessageHeaders>")
+	for _, h := range headers {
+		fmt.Fprintf(&b, "<t:InternetMessageHeader HeaderName=\"%s\">%s</t:InternetMessageHeader>", xmlEscape(h.Name), xmlEscape(h.Value))
+	}
+	b.WriteString("</t:InternetMessageHeaders>\n")
+	return b.String()
 }
 
 // buildAttachmentsXML builds the EWS <t:Attachments> XML block for a slice of

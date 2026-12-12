@@ -3,6 +3,8 @@ package protocol
 
 import (
 	"encoding/json"
+
+	"github.com/ehlo-pl/gomailtesttool/internal/common/email"
 )
 
 // Id represents a JMAP identifier string.
@@ -207,6 +209,25 @@ type EmailCreate struct {
 	TextBody    []EmailBodyPart          `json:"textBody,omitempty"`
 	HTMLBody    []EmailBodyPart          `json:"htmlBody,omitempty"`
 	Attachments []EmailAttachment        `json:"attachments,omitempty"`
+	// Headers are sent as "header:<Name>:asText" properties (RFC 8621 §4.1.3).
+	Headers []email.Header `json:"-"`
+}
+
+// MarshalJSON adds Headers to the create object.
+func (e EmailCreate) MarshalJSON() ([]byte, error) {
+	type plain EmailCreate
+	data, err := json.Marshal(plain(e))
+	if err != nil || len(e.Headers) == 0 {
+		return data, err
+	}
+	var object map[string]any
+	if err := json.Unmarshal(data, &object); err != nil {
+		return nil, err
+	}
+	for _, h := range e.Headers {
+		object["header:"+h.Name+":asText"] = h.Value
+	}
+	return json.Marshal(object)
 }
 
 // GetMailboxesResponse represents the response from Mailbox/get.

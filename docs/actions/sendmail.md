@@ -54,7 +54,7 @@ Variables are the protocol prefix plus the flag name without hyphens (`SMTPTO`, 
 
 ## Protocol differences
 
-- **Subject and body defaults.** SMTP: `SMTP Test` and `This is a test message from smtptool`. The others: `Automated Tool Notification` and `It's a test message, please ignore`.
+- **Subject and body defaults** (with `--body-source static`, a random sample is put above the body, sets the subject and adds headers). SMTP: `SMTP Test` and `This is a test message from smtptool`. The others: `Automated Tool Notification` and `It's a test message, please ignore`.
 - **HTML.** SMTP and Gmail send `--body` and `--bodyhtml` as alternative parts, and so does JMAP. With EWS and msgraph, `--bodyhtml` replaces the text body.
 - **Message-ID.** SMTP and JMAP set the real `Message-ID`. EWS and msgraph set an `X-Message-ID` header only, because the server assigns the Message-ID.
 - **SMTP** logs in only if credentials are given, upgrades with STARTTLS automatically, sends `--bcc` in the envelope only, and can deliver straight to the recipient domain's MX with `--use-mx` (used instead of `--host`, on port 25 if you pass `--port 25`).
