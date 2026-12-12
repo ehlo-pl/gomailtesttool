@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'v*'
+    branches: [main]
   pull_request:
     branches: [main]
 
@@ -12,8 +13,9 @@ permissions:
 
 jobs:
   # Validate pull requests by compiling the Windows binaries only.
+  # Also runs coverage-only on pushes to main so coverage has a default-branch baseline.
   validate:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: windows-latest
     steps:
     - uses: actions/checkout@v7
@@ -74,7 +76,20 @@ jobs:
     - name: Test dmarcanalyzer, testmailflow, warmingup and fetch/send layers
       shell: bash
       run: |
-        go test ./apps/DMARCanalyzer/... ./apps/TestMailFlow/... ./apps/warmingup/... ./internal/common/send/... ./internal/protocols/smtp/... ./internal/protocols/imap/... ./internal/protocols/pop3/... ./internal/protocols/gmail/... ./internal/protocols/msgraph/... ./internal/protocols/jmap/...
+        go test -coverprofile=coverage.out ./apps/DMARCanalyzer/... ./apps/TestMailFlow/... ./apps/warmingup/... ./internal/common/send/... ./internal/protocols/smtp/... ./internal/protocols/imap/... ./internal/protocols/pop3/... ./internal/protocols/gmail/... ./internal/protocols/msgraph/... ./internal/protocols/jmap/...
+
+    - name: Convert coverage to Cobertura XML
+      shell: bash
+      run: |
+        go install github.com/boumenot/gocover-cobertura@v1.5.0
+        gocover-cobertura < coverage.out > coverage.cobertura.xml
+
+    - name: Upload coverage artifact
+      if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+      uses: actions/upload-artifact@v7
+      with:
+        name: coverage-report-go
+        path: coverage.cobertura.xml
 
     - name: Verify build outputs
       shell: bash
@@ -91,6 +106,7 @@ jobs:
 
   # Lint job runs only on Linux
   lint:
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     continue-on-error: true  # Allow lint to report issues without blocking build
     steps:
@@ -106,6 +122,25 @@ jobs:
       with:
         version: v2.16.0
         args: --timeout=5m
+
+  upload-coverage-go:
+    needs: validate
+    if: ${{ !cancelled() && needs.validate.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      code-quality: write
+    steps:
+    - name: Download coverage artifact
+      uses: actions/download-artifact@v7
+      with:
+        name: coverage-report-go
+
+    - uses: actions/upload-code-coverage@v1
+      with:
+        file: coverage.cobertura.xml
+        language: Go
+        label: code-coverage-agent
 
   # Build job runs after test, only on tag push
   build:
