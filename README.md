@@ -274,18 +274,6 @@ Each protocol uses a dedicated prefix:
 | msgraph | `MSGRAPH` | `MSGRAPHTENANTID`, `MSGRAPHSECRET` |
 | gmail | `GMAIL` | `GMAILCREDENTIALS`, `GMAILMAILBOX`, `GMAILBEARERTOKEN` |
 
-## Migrating from Legacy Binary Names
-
-Replace legacy `*tool` invocations with `gomailtest <protocol> <action> --flag`:
-
-| Old | New |
-|-----|-----|
-| `smtptool -action testconnect -host X` | `gomailtest smtp testconnect --host X` |
-| `imaptool -action testauth -host X -imaps` | `gomailtest imap testauth --host X --imaps` |
-| `pop3tool -action listmail -host X -pop3s` | `gomailtest pop3 listmail --host X --pop3s` |
-| `jmaptool -action getmailboxes -host X` | `gomailtest jmap getmailboxes --host X` |
-| `msgraphtool -action getevents` | `gomailtest msgraph getevents` |
-
 ## Documentation
 
 ### Rules for Applications Built on gomailtesttool

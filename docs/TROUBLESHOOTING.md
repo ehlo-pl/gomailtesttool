@@ -2,8 +2,6 @@
 
 This guide helps diagnose and resolve common issues when using **gomailtest**.
 
-> **Note on command style:** All examples below use the new `gomailtest msgraph <action> --flag` syntax. If you're using the legacy `msgraphtool` shim, replace `gomailtest msgraph <action>` with `msgraphtool -action <action>` and `--flag` with `-flag`.
-
 ---
 
 ## Authentication Errors
