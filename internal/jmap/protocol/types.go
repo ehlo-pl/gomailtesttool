@@ -192,8 +192,7 @@ type EmailAttachment struct {
 
 // EmailBodyValue holds the content for a body part.
 type EmailBodyValue struct {
-	Value   string `json:"value"`
-	Charset string `json:"charset,omitempty"`
+	Value string `json:"value"`
 }
 
 // EmailCreate is the argument map for Email/set create.
