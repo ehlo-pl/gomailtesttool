@@ -2,8 +2,6 @@
 
 POP3 server connectivity, TLS configuration, authentication, and message listing.
 
-> **Legacy name:** `pop3tool`. Use `gomailtest pop3 <action> --flag` (see the migration table in README.md).
-
 ## Quick Start
 
 ```powershell

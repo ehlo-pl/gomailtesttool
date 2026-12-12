@@ -119,9 +119,9 @@ An OData injection vulnerability was discovered in the `searchAndExport` functio
 **Attack Scenario:**
 ```powershell
 # Malicious input that bypasses filtering
-./msgraphtool.exe -action searchandexport \
-    -messageid "' or 1 eq 1 or internetMessageId eq '" \
-    -tenantid "..." -clientid "..." -secret "..." -mailbox "victim@example.com"
+./gomailtest.exe msgraph searchandexport \
+    --messageid "' or 1 eq 1 or internetMessageId eq '" \
+    --tenantid "..." --clientid "..." --secret "..." --mailbox "victim@example.com"
 
 # Result: Exports entire mailbox instead of single message
 ```
@@ -572,7 +572,7 @@ Set-Acl $toolPath $acl
 
 # View execution audit logs
 Get-WinEvent -LogName "Microsoft-Windows-PowerShell/Operational" |
-    Where-Object {$_.Message -like "*msgraphtool*"} |
+    Where-Object {$_.Message -like "*gomailtest*"} |
     Select-Object TimeCreated, Message |
     Format-List
 ```

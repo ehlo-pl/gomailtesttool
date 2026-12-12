@@ -52,15 +52,6 @@ Consider using [Pester](https://pester.dev/) - PowerShell's testing framework:
 ```powershell
 # Install Pester
 Install-Module -Name Pester -Force -SkipPublisherCheck
-
-# Example test structure
-Describe "Version Consistency Tests" {
-    It "VERSION file should match source code constant" {
-        $versionFile = Get-Content src/VERSION
-        $sourceVersion = Select-String -Path src/msgraphtool.go -Pattern 'const version = "(.+)"'
-        $versionFile | Should -Be $sourceVersion.Matches.Groups[1].Value
-    }
-}
 ```
 
 ## Best Practices

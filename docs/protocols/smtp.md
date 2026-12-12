@@ -2,8 +2,6 @@
 
 SMTP connectivity, TLS diagnostics, authentication, and email sending.
 
-> **Legacy name:** `smtptool`. Use `gomailtest smtp <action> --flag` (see the migration table in README.md).
-
 ## Quick Start
 
 ```powershell

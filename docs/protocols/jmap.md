@@ -2,8 +2,6 @@
 
 JMAP (JSON Meta Application Protocol) server connectivity, authentication, and mailbox listing.
 
-> **Legacy name:** `jmaptool`. Use `gomailtest jmap <action> --flag` (see the migration table in README.md).
-
 ## What is JMAP?
 
 JMAP is a modern, open standard for email access (RFC 8620 / RFC 8621) that replaces IMAP's text-based protocol with JSON over HTTPS. Key benefits: fewer round-trips, mobile-friendly, standardized push notifications.

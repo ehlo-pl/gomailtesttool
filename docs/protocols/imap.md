@@ -2,8 +2,6 @@
 
 IMAP server connectivity, TLS configuration, authentication, and folder listing.
 
-> **Legacy name:** `imaptool`. Use `gomailtest imap <action> --flag` (see the migration table in README.md).
-
 ## Quick Start
 
 ```powershell
