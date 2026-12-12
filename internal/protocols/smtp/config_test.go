@@ -43,7 +43,7 @@ func TestValidateConfiguration_SMTPSAndSTARTTLS(t *testing.T) {
 			smtps:     true,
 			starttls:  true,
 			wantError: true,
-			errorMsg:  "cannot use both -smtps and -starttls",
+			errorMsg:  "cannot use both --smtps and --starttls",
 		},
 	}
 
@@ -101,8 +101,8 @@ func TestValidateConfiguration_Priority(t *testing.T) {
 				if err == nil {
 					t.Fatal("validateConfiguration() expected error, got nil")
 				}
-				if !strings.Contains(err.Error(), "-priority") {
-					t.Errorf("validateConfiguration() error = %v, want error mentioning -priority", err)
+				if !strings.Contains(err.Error(), "--priority") {
+					t.Errorf("validateConfiguration() error = %v, want error mentioning --priority", err)
 				}
 			} else if err != nil {
 				t.Errorf("validateConfiguration() unexpected error = %v", err)
@@ -139,8 +139,8 @@ func TestValidateConfiguration_UseMXAndAddress(t *testing.T) {
 				if err == nil {
 					t.Fatal("validateConfiguration() expected error, got nil")
 				}
-				if !strings.Contains(err.Error(), "-use-mx") || !strings.Contains(err.Error(), "-address") {
-					t.Errorf("validateConfiguration() error = %v, want error mentioning -use-mx and -address", err)
+				if !strings.Contains(err.Error(), "--use-mx") || !strings.Contains(err.Error(), "--address") {
+					t.Errorf("validateConfiguration() error = %v, want error mentioning --use-mx and --address", err)
 				}
 			} else if err != nil {
 				t.Errorf("validateConfiguration() unexpected error = %v", err)
@@ -168,10 +168,10 @@ func TestValidateConfiguration_SendMailUseMXExclusions(t *testing.T) {
 			host:      "smtp.example.com",
 			to:        []string{"recipient@example.com"},
 			wantError: true,
-			errorMsg:  "cannot use both -use-mx and -host",
+			errorMsg:  "cannot use both --use-mx and --host",
 		},
 		{
-			name:     "use-mx without host derives domain from -to",
+			name:     "use-mx without host derives domain from --to",
 			useMX:    true,
 			host:     "",
 			to:       []string{"recipient@example.com"},
@@ -183,7 +183,7 @@ func TestValidateConfiguration_SendMailUseMXExclusions(t *testing.T) {
 			host:      "",
 			to:        []string{"recipient@exa_mple.com"},
 			wantError: true,
-			errorMsg:  "invalid domain derived from -to recipient",
+			errorMsg:  "invalid domain derived from --to recipient",
 		},
 		{
 			name:     "no use-mx leaves host untouched",
@@ -256,7 +256,7 @@ func TestValidateConfiguration_NoTLSFlags(t *testing.T) {
 			smtps:     true,
 			noSMTPS:   true,
 			wantError: true,
-			errorMsg:  "cannot use both -smtps and -no-smtps",
+			errorMsg:  "cannot use both --smtps and --no-smtps",
 		},
 		{
 			name:       "starttls and no-starttls conflict",
@@ -264,14 +264,14 @@ func TestValidateConfiguration_NoTLSFlags(t *testing.T) {
 			starttls:   true,
 			noStartTLS: true,
 			wantError:  true,
-			errorMsg:   "cannot use both -starttls and -no-starttls",
+			errorMsg:   "cannot use both --starttls and --no-starttls",
 		},
 		{
 			name:       "teststarttls with no-starttls and no smtps errors",
 			action:     ActionTestStartTLS,
 			noStartTLS: true,
 			wantError:  true,
-			errorMsg:   "teststarttls requires STARTTLS or -smtps",
+			errorMsg:   "teststarttls requires STARTTLS or --smtps",
 		},
 		{
 			name:       "teststarttls with no-starttls and smtps and no-smtps errors via mutual exclusion",
@@ -280,7 +280,7 @@ func TestValidateConfiguration_NoTLSFlags(t *testing.T) {
 			noSMTPS:    true,
 			noStartTLS: true,
 			wantError:  true,
-			errorMsg:   "cannot use both -smtps and -no-smtps",
+			errorMsg:   "cannot use both --smtps and --no-smtps",
 		},
 		{
 			name:      "teststarttls without no-starttls is fine",
@@ -423,7 +423,7 @@ func TestValidateConfiguration_XOAUTH2(t *testing.T) {
 			accessToken: "",
 			authMethod:  "XOAUTH2",
 			wantError:   true,
-			errorMsg:    "XOAUTH2 authentication requires -accesstoken",
+			errorMsg:    "XOAUTH2 authentication requires --accesstoken",
 		},
 		{
 			name:        "testauth with no password and no accesstoken - error",
@@ -433,7 +433,7 @@ func TestValidateConfiguration_XOAUTH2(t *testing.T) {
 			accessToken: "",
 			authMethod:  "auto",
 			wantError:   true,
-			errorMsg:    "requires -password",
+			errorMsg:    "requires --password",
 		},
 		{
 			name:        "testauth with no username - error",
@@ -443,7 +443,7 @@ func TestValidateConfiguration_XOAUTH2(t *testing.T) {
 			accessToken: "",
 			authMethod:  "auto",
 			wantError:   true,
-			errorMsg:    "requires -username",
+			errorMsg:    "requires --username",
 		},
 
 		// testconnect action (no auth required)

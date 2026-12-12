@@ -382,28 +382,28 @@ func validateConfiguration(config *Config) error {
 		fmt.Println("╔════════════════════════════════════════════════════════════════╗")
 		fmt.Println("║  ⚠️  WARNING: TLS CERTIFICATE VERIFICATION DISABLED            ║")
 		fmt.Println("║                                                                ║")
-		fmt.Println("║  The -skipverify flag disables TLS certificate validation.    ║")
+		fmt.Println("║  The --skipverify flag disables TLS certificate validation.   ║")
 		fmt.Println("║  This makes the connection vulnerable to man-in-the-middle    ║")
 		fmt.Println("║  attacks. Only use this for testing with self-signed certs.   ║")
 		fmt.Println("╚════════════════════════════════════════════════════════════════╝")
 		fmt.Println()
 	}
 
-	// Validate mutual exclusion: -smtps and -starttls cannot be used together
+	// Validate mutual exclusion: --smtps and --starttls cannot be used together
 	if config.SMTPS && config.StartTLS {
-		return fmt.Errorf("cannot use both -smtps and -starttls flags simultaneously")
+		return fmt.Errorf("cannot use both --smtps and --starttls flags simultaneously")
 	}
 
-	// Validate mutual exclusion: -no-smtps/-no-starttls cannot be combined
+	// Validate mutual exclusion: --no-smtps/--no-starttls cannot be combined
 	// with the flags they negate
 	if config.SMTPS && config.NoSMTPS {
-		return fmt.Errorf("cannot use both -smtps and -no-smtps flags simultaneously")
+		return fmt.Errorf("cannot use both --smtps and --no-smtps flags simultaneously")
 	}
 	if config.StartTLS && config.NoStartTLS {
-		return fmt.Errorf("cannot use both -starttls and -no-starttls flags simultaneously")
+		return fmt.Errorf("cannot use both --starttls and --no-starttls flags simultaneously")
 	}
 
-	// Smart port default: if -smtps is set without an explicit port, use 465.
+	// Smart port default: if --smtps is set without an explicit port, use 465.
 	if config.SMTPS && !config.PortExplicit && config.Port == 587 {
 		config.Port = 465
 	}
@@ -412,7 +412,7 @@ func validateConfiguration(config *Config) error {
 	// where the MX lookup domain is derived from --to instead).
 	if config.Action != ActionSendMail || !config.UseMX {
 		if config.Host == "" {
-			return fmt.Errorf("host is required (-host flag)")
+			return fmt.Errorf("host is required (--host flag)")
 		}
 		if err := validation.ValidateHostname(config.Host); err != nil {
 			return fmt.Errorf("invalid host: %w", err)
@@ -429,7 +429,7 @@ func validateConfiguration(config *Config) error {
 		return fmt.Errorf("invalid proxy URL: %w", err)
 	}
 
-	// Validate mutual exclusion: -ipv4 and -ipv6 cannot be used together
+	// Validate mutual exclusion: --ipv4 and --ipv6 cannot be used together
 	if err := network.ValidateIPVersionFlags(config.IPv4Only, config.IPv6Only); err != nil {
 		return err
 	}
@@ -441,39 +441,39 @@ func validateConfiguration(config *Config) error {
 		}
 	}
 
-	// Validate mutual exclusion: -use-mx and -address cannot be used together
+	// Validate mutual exclusion: --use-mx and --address cannot be used together
 	if config.UseMX && config.ConnectAddress != "" {
-		return fmt.Errorf("cannot use both -use-mx and -address simultaneously")
+		return fmt.Errorf("cannot use both --use-mx and --address simultaneously")
 	}
 
 	// Action-specific validation
 	switch config.Action {
 	case ActionTestStartTLS:
 		if config.NoStartTLS && !config.SMTPS {
-			return fmt.Errorf("teststarttls requires STARTTLS or -smtps; remove -no-starttls or use -smtps")
+			return fmt.Errorf("teststarttls requires STARTTLS or --smtps; remove --no-starttls or use --smtps")
 		}
 
 	case ActionTestAuth:
 		if config.Username == "" {
-			return fmt.Errorf("testauth requires -username")
+			return fmt.Errorf("testauth requires --username")
 		}
 		// Token-based mechanisms (XOAUTH2, OAUTHBEARER) require accesstoken instead of password
 		if strings.EqualFold(config.AuthMethod, "XOAUTH2") || strings.EqualFold(config.AuthMethod, "OAUTHBEARER") {
 			method := strings.ToUpper(config.AuthMethod)
 			if config.AccessToken == "" {
-				return fmt.Errorf("%s authentication requires -accesstoken", method)
+				return fmt.Errorf("%s authentication requires --accesstoken", method)
 			}
 			if config.Password != "" {
-				fmt.Printf("Warning: both -password and -accesstoken provided; -password will be ignored for %s\n", method)
+				fmt.Printf("Warning: both --password and --accesstoken provided; --password will be ignored for %s\n", method)
 			}
 		} else if config.AccessToken != "" {
 			// If accesstoken provided, a token-based mechanism (XOAUTH2/OAUTHBEARER) is used
 			// No password required
 			if config.Password != "" {
-				fmt.Println("Warning: both -password and -accesstoken provided; -password will be ignored (using token-based auth)")
+				fmt.Println("Warning: both --password and --accesstoken provided; --password will be ignored (using token-based auth)")
 			}
 		} else if config.Password == "" {
-			return fmt.Errorf("testauth requires -password (or -accesstoken for XOAUTH2/OAUTHBEARER)")
+			return fmt.Errorf("testauth requires --password (or --accesstoken for XOAUTH2/OAUTHBEARER)")
 		}
 
 	case ActionSendMail:
@@ -485,29 +485,29 @@ func validateConfiguration(config *Config) error {
 		// instead of flags (resolved after rendering in resolveTemplate).
 		emlTemplate := false
 		if len(config.TemplateVars) > 0 && config.Template == "" {
-			return fmt.Errorf("-template-vars requires -template")
+			return fmt.Errorf("--template-vars requires --template")
 		}
 		if config.Template != "" {
 			if err := validation.ValidateFilePath(config.Template, "Template file"); err != nil {
 				return err
 			}
 			if config.BodyHTML != "" {
-				return fmt.Errorf("cannot use both -template and -bodyhtml simultaneously")
+				return fmt.Errorf("cannot use both --template and --bodyhtml simultaneously")
 			}
 			if config.Body != NewConfig().Body {
-				return fmt.Errorf("cannot use both -template and -body simultaneously")
+				return fmt.Errorf("cannot use both --template and --body simultaneously")
 			}
 			if _, err := template.ParseVars(config.TemplateVars); err != nil {
-				return fmt.Errorf("invalid -template-vars: %w", err)
+				return fmt.Errorf("invalid --template-vars: %w", err)
 			}
 			emlTemplate = template.IsEML(config.Template)
 			if emlTemplate && (len(config.Attachments) > 0 || len(config.InlineAttachments) > 0 || len(config.Headers) > 0 || config.Priority != "normal") {
-				return fmt.Errorf("an .eml -template is sent as the complete message: embed attachments, custom headers, and priority in the file instead of using -attachments/-inline-attachments/-header/-priority")
+				return fmt.Errorf("an .eml --template is sent as the complete message: embed attachments, custom headers, and priority in the file instead of using --attachments/--inline-attachments/--header/--priority")
 			}
 		}
 
 		if config.From == "" && !emlTemplate {
-			return fmt.Errorf("sendmail requires -from")
+			return fmt.Errorf("sendmail requires --from")
 		}
 		if config.From != "" {
 			if err := validation.ValidateEmail(config.From); err != nil {
@@ -515,7 +515,7 @@ func validateConfiguration(config *Config) error {
 			}
 		}
 		if len(config.To) == 0 && !emlTemplate {
-			return fmt.Errorf("sendmail requires -to")
+			return fmt.Errorf("sendmail requires --to")
 		}
 		for _, addr := range config.To {
 			if err := validation.ValidateEmail(strings.TrimSpace(addr)); err != nil {
@@ -523,21 +523,21 @@ func validateConfiguration(config *Config) error {
 			}
 		}
 
-		// Validate mutual exclusion: -use-mx and -host cannot be used together
-		// for sendmail; the MX lookup domain is derived from -to instead.
+		// Validate mutual exclusion: --use-mx and --host cannot be used together
+		// for sendmail; the MX lookup domain is derived from --to instead.
 		if config.UseMX {
 			if config.Host != "" {
-				return fmt.Errorf("cannot use both -use-mx and -host simultaneously for sendmail")
+				return fmt.Errorf("cannot use both --use-mx and --host simultaneously for sendmail")
 			}
 			if len(config.To) == 0 {
-				return fmt.Errorf("-use-mx derives the MX lookup domain from -to; provide -to explicitly")
+				return fmt.Errorf("--use-mx derives the MX lookup domain from --to; provide --to explicitly")
 			}
 			domain, err := validation.ExtractEmailDomain(strings.TrimSpace(config.To[0]))
 			if err != nil {
-				return fmt.Errorf("cannot derive MX lookup domain from -to: %w", err)
+				return fmt.Errorf("cannot derive MX lookup domain from --to: %w", err)
 			}
 			if err := validation.ValidateHostname(domain); err != nil {
-				return fmt.Errorf("invalid domain derived from -to recipient %q: %w", config.To[0], err)
+				return fmt.Errorf("invalid domain derived from --to recipient %q: %w", config.To[0], err)
 			}
 			config.Host = domain
 		}
@@ -552,12 +552,12 @@ func validateConfiguration(config *Config) error {
 			}
 		}
 		if config.Subject == "" && !emlTemplate {
-			return fmt.Errorf("sendmail requires -subject")
+			return fmt.Errorf("sendmail requires --subject")
 		}
 		switch config.Priority {
 		case "high", "normal", "low":
 		default:
-			return fmt.Errorf("invalid -priority: %s (must be one of: high, normal, low)", config.Priority)
+			return fmt.Errorf("invalid --priority: %s (must be one of: high, normal, low)", config.Priority)
 		}
 		for i, path := range config.Attachments {
 			if err := validation.ValidateFilePath(path, fmt.Sprintf("Attachment file #%d", i+1)); err != nil {
@@ -570,7 +570,7 @@ func validateConfiguration(config *Config) error {
 			}
 		}
 		if _, err := email.ParseHeaders(config.Headers); err != nil {
-			return fmt.Errorf("invalid -header: %w", err)
+			return fmt.Errorf("invalid --header: %w", err)
 		}
 	}
 

@@ -698,7 +698,7 @@ Integration tests (go test -tags integration ./tests/integration/):
 ## Data Flow Example: Send Email via msgraph
 
 ```
-gomailtest msgraph sendmail -mailbox user@example.com -to dest@example.com -subject "Test"
+gomailtest msgraph sendmail --mailbox user@example.com --to dest@example.com --subject "Test"
           │
           ▼
 internal/protocols/msgraph/cmd.go    — parse flags, validate config

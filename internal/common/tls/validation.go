@@ -152,7 +152,7 @@ func CheckTLSWarnings(tlsInfo *TLSInfo, certInfo *CertificateInfo, skipVerify bo
 
 	// Skip verify warning
 	if skipVerify {
-		warnings = append(warnings, "Certificate verification disabled (-skipverify flag) - connection is not secure")
+		warnings = append(warnings, "Certificate verification disabled (--skipverify flag) - connection is not secure")
 	}
 
 	return warnings

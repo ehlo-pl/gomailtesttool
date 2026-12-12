@@ -428,7 +428,7 @@ func validateConfiguration(config *Config) error {
 
 	// Validate custom headers
 	if _, err := email.ParseHeaders(config.Headers); err != nil {
-		return fmt.Errorf("invalid -header: %w", err)
+		return fmt.Errorf("invalid --header: %w", err)
 	}
 
 	// Validate --template/--template-vars. Unlike SMTP/gmail, an .eml
@@ -487,7 +487,7 @@ func validateConfiguration(config *Config) error {
 	switch config.Priority {
 	case "high", "normal", "low":
 	default:
-		return fmt.Errorf("invalid -priority: %s (must be one of: high, normal, low)", config.Priority)
+		return fmt.Errorf("invalid --priority: %s (must be one of: high, normal, low)", config.Priority)
 	}
 
 	// Validate email lists if provided
@@ -689,7 +689,7 @@ func validateAuthConfiguration(config *Config) error {
 				return fmt.Errorf("browser delegated flow requires --redirecturl")
 			}
 		default:
-			return fmt.Errorf("invalid -authflow: %s (must be one of: %s, %s)", config.AuthFlow, AuthFlowDeviceCode, AuthFlowBrowser)
+			return fmt.Errorf("invalid --authflow: %s (must be one of: %s, %s)", config.AuthFlow, AuthFlowDeviceCode, AuthFlowBrowser)
 		}
 
 		if config.Secret != "" || config.PfxPath != "" || config.Thumbprint != "" {

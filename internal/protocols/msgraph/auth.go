@@ -142,7 +142,7 @@ func getCredential(config *Config, logger *slog.Logger) (azcore.TokenCredential,
 		return createCertCredential(config.TenantID, config.ClientID, pfxData, tempPass, logger)
 	}
 
-	return nil, fmt.Errorf("no valid authentication method provided (use -secret, -pfx, -thumbprint, or -bearertoken)")
+	return nil, fmt.Errorf("no valid authentication method provided (use --secret, --pfx, --thumbprint, or --bearertoken)")
 }
 
 func getDelegatedCredential(config *Config, logger *slog.Logger) (azcore.TokenCredential, error) {

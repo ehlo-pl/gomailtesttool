@@ -112,8 +112,8 @@ func TestValidateConfiguration_Priority(t *testing.T) {
 				if err == nil {
 					t.Fatal("validateConfiguration() expected error, got nil")
 				}
-				if !strings.Contains(err.Error(), "-priority") {
-					t.Errorf("validateConfiguration() error = %v, want error mentioning -priority", err)
+				if !strings.Contains(err.Error(), "--priority") {
+					t.Errorf("validateConfiguration() error = %v, want error mentioning --priority", err)
 				}
 			} else if err != nil {
 				t.Errorf("validateConfiguration() unexpected error = %v", err)
@@ -397,7 +397,7 @@ func TestValidateExportBearerTokenConfiguration(t *testing.T) {
 				AuthFlow:     "bogus",
 				OutputFormat: "text",
 			},
-			wantError: "invalid -authflow",
+			wantError: "invalid --authflow",
 		},
 		{
 			name: "delegated without bearer token rejects app credentials",

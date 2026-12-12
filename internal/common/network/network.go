@@ -13,7 +13,7 @@ import (
 // since they request mutually exclusive address families.
 func ValidateIPVersionFlags(ipv4, ipv6 bool) error {
 	if ipv4 && ipv6 {
-		return fmt.Errorf("cannot use both -ipv4 and -ipv6 flags simultaneously")
+		return fmt.Errorf("cannot use both --ipv4 and --ipv6 flags simultaneously")
 	}
 	return nil
 }
@@ -34,9 +34,9 @@ func ResolveForDial(ctx context.Context, host string, ipv4, ipv6 bool) (string, 
 		return host, nil
 	}
 
-	lookupNetwork, flag, label := "ip4", "-ipv4", "IPv4"
+	lookupNetwork, flag, label := "ip4", "--ipv4", "IPv4"
 	if ipv6 {
-		lookupNetwork, flag, label = "ip6", "-ipv6", "IPv6"
+		lookupNetwork, flag, label = "ip6", "--ipv6", "IPv6"
 	}
 
 	if ip := net.ParseIP(host); ip != nil {

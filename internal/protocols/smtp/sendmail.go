@@ -472,7 +472,7 @@ func resolveTemplate(config *Config) error {
 
 	vars, err := template.ParseVars(config.TemplateVars)
 	if err != nil {
-		return fmt.Errorf("invalid -template-vars: %w", err)
+		return fmt.Errorf("invalid --template-vars: %w", err)
 	}
 	rendered, err := template.Render(config.Template, vars)
 	if err != nil {
@@ -505,13 +505,13 @@ func resolveTemplate(config *Config) error {
 	}
 
 	if config.From == "" {
-		return fmt.Errorf("template %s has no From header; provide -from", config.Template)
+		return fmt.Errorf("template %s has no From header; provide --from", config.Template)
 	}
 	if err := validation.ValidateEmail(config.From); err != nil {
 		return fmt.Errorf("invalid sender email in template: %w", err)
 	}
 	if len(config.To)+len(config.Cc)+len(config.Bcc) == 0 {
-		return fmt.Errorf("template %s has no recipients; provide -to", config.Template)
+		return fmt.Errorf("template %s has no recipients; provide --to", config.Template)
 	}
 	for _, addr := range collectEnvelopeRecipients(config) {
 		if err := validation.ValidateEmail(strings.TrimSpace(addr)); err != nil {
