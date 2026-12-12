@@ -209,4 +209,3 @@ func testStartTLS(ctx context.Context, config *Config, csvLogger logger.Logger, 
 
 	return nil
 }
-

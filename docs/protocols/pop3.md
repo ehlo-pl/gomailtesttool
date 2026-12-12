@@ -145,6 +145,7 @@ gomailtest pop3 exportmessages --host pop.example.com --username user@example.co
 | `--retrydelay` | Retry delay (milliseconds) | `POP3RETRYDELAY` | 2000 |
 | `--ratelimit` | Max requests per second (0 = unlimited) | `POP3RATELIMIT` | 0 |
 | `--verbose` | Enable verbose output | `POP3VERBOSE` | false |
+| `--quiet`, `-q` | Suppress all output; data actions print only data (see [quiet mode](../actions/README.md#quiet-mode)). Not with `--verbose` | `POP3QUIET` | false |
 | `--loglevel` | Log level: DEBUG, INFO, WARN, ERROR | `POP3LOGLEVEL` | INFO |
 | `--logformat` | Log file format: csv, json | `POP3LOGFORMAT` | csv |
 

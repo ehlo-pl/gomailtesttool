@@ -65,6 +65,10 @@ and (for POP3S) TLS state.`,
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("pop3tool", ActionTestConnect, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -110,6 +114,10 @@ tests the implicit-TLS handshake instead.`,
 
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
 
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("pop3tool", ActionTestStartTLS, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
@@ -157,6 +165,10 @@ Automatically upgrades to TLS via STLS when --starttls is set.`,
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("pop3tool", ActionTestAuth, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -201,6 +213,10 @@ Shows message count, total size, and per-message size and UIDL (if supported).`,
 
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
 
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("pop3tool", ActionListMail, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
@@ -252,6 +268,10 @@ full message (via RETR) as a .eml file.`,
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("pop3tool", ActionExportMessages, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -296,6 +316,10 @@ func newDeleteMessagesCmd(v *viper.Viper) *cobra.Command {
 			}
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("pop3tool", ActionDeleteMessages, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)

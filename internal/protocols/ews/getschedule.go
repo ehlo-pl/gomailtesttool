@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 )
 
 // soapActionGetUserAvailability is required by some Exchange versions for the
@@ -133,6 +134,7 @@ func getSchedule(ctx context.Context, config *Config, csvLogger logger.Logger, s
 	fmt.Printf("  Recipient:       %s\n", recipient)
 	fmt.Printf("  Merged view:     %s (one digit per hour)\n", merged)
 	fmt.Printf("  First slot:      %s\n", firstSlot)
+	quiet.Row(merged, firstSlot)
 	fmt.Println("  Legend:          0=Free 1=Tentative 2=Busy 3=Out of Office 4=Working Elsewhere")
 
 	writeRow("SUCCESS", merged, firstSlot, elapsed, "")

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
@@ -73,6 +74,7 @@ type Config struct {
 
 	// Runtime
 	VerboseMode  bool
+	Quiet        bool // Suppress all terminal output; data actions print only data
 	LogLevel     string
 	OutputFormat string
 	LogFormat    string
@@ -137,6 +139,7 @@ func RegisterPersistentFlags(cmd *cobra.Command) {
 
 	// Output
 	f.Bool("verbose", false, "Enable verbose output (env: -)")
+	f.BoolP("quiet", "q", false, "Suppress all output; only the exit code reports the result (data actions print only essential data). Cannot be combined with --verbose (env: GMAILQUIET)")
 	f.String("loglevel", "INFO", "Logging level: DEBUG, INFO, WARN, ERROR (env: GMAILLOGLEVEL)")
 	f.String("output", "text", "Output format: text, json (env: GMAILOUTPUT)")
 	f.String("logformat", "csv", "Log file format: csv, json (env: GMAILLOGFORMAT)")
@@ -146,6 +149,7 @@ func RegisterPersistentFlags(cmd *cobra.Command) {
 // keys. Must be called after RegisterPersistentFlags.
 func BindEnvs(v *viper.Viper) {
 	bindings := map[string]string{
+		"quiet":              "GMAILQUIET",
 		"credentials":        "GMAILCREDENTIALS",
 		"bearertoken":        "GMAILBEARERTOKEN",
 		"oauth":              "GMAILOAUTH",
@@ -277,6 +281,7 @@ func ConfigFromViper(v *viper.Viper) *Config {
 		MaxRetries:            maxRetries,
 		RetryDelay:            time.Duration(retryDelayMs) * time.Millisecond,
 		VerboseMode:           v.GetBool("verbose"),
+		Quiet:                 v.GetBool("quiet"),
 		LogLevel:              logLevel,
 		OutputFormat:          outputFormat,
 		LogFormat:             logFormat,
@@ -544,6 +549,22 @@ func validateRFC3339Time(timeStr, fieldName string) error {
 	}
 	if _, err := parseFlexibleTime(timeStr); err != nil {
 		return fmt.Errorf("%s: %w", fieldName, err)
+	}
+	return nil
+}
+
+// applyQuiet validates the --quiet option against options that increase
+// output and, when it is set, switches the process into quiet mode. It must be
+// called after validation and before any output is produced.
+func applyQuiet(config *Config) error {
+	if err := quiet.CheckConflicts(config.Quiet, config.VerboseMode, config.LogLevel); err != nil {
+		return fmt.Errorf("validation failed: %w", err)
+	}
+	if config.Quiet {
+		quiet.Enable()
+		if config.OutputFormat == "json" {
+			quiet.UseJSON()
+		}
 	}
 	return nil
 }

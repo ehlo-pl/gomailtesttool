@@ -83,6 +83,11 @@ func setup(cmd *cobra.Command, v *viper.Viper, action string) (*Config, context.
 
 	ctx, cancel := bootstrap.SetupSignalContext()
 
+	if err := applyQuiet(config); err != nil {
+		cancel()
+		return nil, nil, nil, nil, nil, err
+	}
+
 	slogger, csvLogger, logErr := bootstrap.InitLoggers("gmailtool", action, config.VerboseMode, config.LogLevel, config.LogFormat)
 	if logErr != nil {
 		slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -514,6 +519,10 @@ Issuer indicates a TLS-intercepting proxy). Use --proxy to route through a proxy
 
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
 
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("gmailtool", ActionTestConnect, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {

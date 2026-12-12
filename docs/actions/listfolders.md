@@ -29,6 +29,7 @@ The action has no flags of its own; only the [connection and credential flags](R
 | Gmail | name, type, total, unread | all labels |
 
 `--output json` changes the output for msgraph and Gmail only ([details](README.md#output-format)).
+- `--quiet` prints one tab-separated line per folder: name, total, unread ([details](README.md#quiet-mode)).
 
 ## Log files
 

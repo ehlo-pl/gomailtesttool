@@ -91,7 +91,7 @@ func (c *SMTPClient) Connect(ctx context.Context) error {
 		return fmt.Errorf("rate limit wait failed: %w", err)
 	}
 
-	// If -use-mx is set, treat c.host as a domain and connect to its MX
+	// If --use-mx is set, treat c.host as a domain and connect to its MX
 	// record instead. The resolved MX hostname also becomes the SNI/TLS
 	// ServerName, since that's the certificate the MX server will present.
 	if c.config.UseMX {
@@ -110,7 +110,7 @@ func (c *SMTPClient) Connect(ctx context.Context) error {
 		c.debugLogMessage(fmt.Sprintf("Using override connection address: %s (SNI will use: %s)", connectHost, c.host))
 	}
 
-	// Resolve to a specific address family if -ipv4/-ipv6 was requested
+	// Resolve to a specific address family if --ipv4/--ipv6 was requested
 	connectHost, err := network.ResolveForDial(ctx, connectHost, c.config.IPv4Only, c.config.IPv6Only)
 	if err != nil {
 		return err

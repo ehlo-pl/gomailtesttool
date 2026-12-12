@@ -20,6 +20,7 @@ import (
 	"github.com/ehlo-pl/gomailtesttool/internal/common/export"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	mimebuilder "github.com/ehlo-pl/gomailtesttool/internal/common/mime"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 	tmpl "github.com/ehlo-pl/gomailtesttool/internal/common/template"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/timeslot"
 	abstractions "github.com/microsoft/kiota-abstractions-go"
@@ -68,7 +69,7 @@ func listEvents(ctx context.Context, client *msgraphsdk.GraphServiceClient, mail
 	logVerbose(config.VerboseMode, "API response received: %d events", eventCount)
 
 	if config.OutputFormat == "json" {
-		printJSON(formatEventsOutput(events))
+		printDataJSON(formatEventsOutput(events))
 	} else {
 		fmt.Printf("Upcoming events for %s:\n", mailbox)
 
@@ -87,6 +88,14 @@ func listEvents(ctx context.Context, client *msgraphsdk.GraphServiceClient, mail
 				}
 
 				fmt.Printf("- %s (ID: %s)\n", subject, id)
+				evStart, evEnd := "", ""
+				if t, err := parseGraphDateTime(event.GetStart()); err == nil {
+					evStart = t.Format(time.RFC3339)
+				}
+				if t, err := parseGraphDateTime(event.GetEnd()); err == nil {
+					evEnd = t.Format(time.RFC3339)
+				}
+				quiet.Row(evStart, evEnd, subject, id)
 			}
 			// Log summary entry after all events
 			fmt.Printf("\nTotal events retrieved: %d\n", eventCount)
@@ -612,10 +621,11 @@ func listMailFolders(ctx context.Context, client *msgraphsdk.GraphServiceClient,
 				ChildFolders: derefInt32(f.GetChildFolderCount()),
 			})
 		}
-		printJSON(out)
+		printDataJSON(out)
 	} else {
 		fmt.Printf("Mail folders for %s (%d):\n\n", mailbox, len(folders))
 		for i, f := range folders {
+			quiet.Row(derefOr(f.GetDisplayName(), ""), fmt.Sprintf("%d", derefInt32(f.GetTotalItemCount())), fmt.Sprintf("%d", derefInt32(f.GetUnreadItemCount())))
 			fmt.Printf("%d. %s  (total: %d, unread: %d, child folders: %d)\n",
 				i+1,
 				derefOr(f.GetDisplayName(), ""),
@@ -675,7 +685,7 @@ func listMailInFolder(ctx context.Context, client *msgraphsdk.GraphServiceClient
 	messageCount := len(messages)
 
 	if config.OutputFormat == "json" {
-		printJSON(formatMessagesOutput(messages))
+		printDataJSON(formatMessagesOutput(messages))
 	} else {
 		fmt.Printf("Messages in %q for %s (%d):\n\n", folder, mailbox, messageCount)
 		if messageCount == 0 {
@@ -699,6 +709,7 @@ func listMailInFolder(ctx context.Context, client *msgraphsdk.GraphServiceClient
 			}
 			internetMessageID := derefOr(msg.GetInternetMessageId(), "N/A")
 			fmt.Printf("%d. Subject: %s\n   From: %s\n   To: %s\n   Received: %s\n   Message-ID: %s\n\n", i+1, subject, sender, recipient, receivedDate, internetMessageID)
+			quiet.Row(derefOr(msg.GetId(), ""), receivedDate, sender, subject, internetMessageID)
 		}
 	}
 
@@ -812,7 +823,7 @@ func getSchedule(ctx context.Context, client *msgraphsdk.GraphServiceClient, mai
 	firstSlot := interpretAvailability(availabilityView)
 
 	if config.OutputFormat == "json" {
-		printJSON(formatScheduleOutput(scheduleInfo))
+		printDataJSON(formatScheduleOutput(scheduleInfo))
 	} else {
 		// Display results
 		fmt.Printf("Availability Check Results:\n")
@@ -825,6 +836,7 @@ func getSchedule(ctx context.Context, client *msgraphsdk.GraphServiceClient, mai
 			fmt.Printf("Slots (per hour):\n")
 			for _, e := range availabilityList(availabilityView, windowStart, time.Hour) {
 				fmt.Printf("  %s  %s=%s\n", e.Start.Format("2006-01-02 15:04 MST"), e.Code, e.Status)
+				quiet.Row(e.Start.Format(time.RFC3339), e.Start.Add(time.Hour).Format(time.RFC3339), e.Status)
 			}
 		case ViewBusy:
 			busyItems := 0
@@ -844,6 +856,7 @@ func getSchedule(ctx context.Context, client *msgraphsdk.GraphServiceClient, mai
 				}
 				busyItems++
 				fmt.Printf("  %s — %s  %s\n", start.Format("2006-01-02 15:04"), end.Format("2006-01-02 15:04 MST"), status)
+				quiet.Row(start.Format(time.RFC3339), end.Format(time.RFC3339), status)
 			}
 			if busyItems == 0 {
 				fmt.Println("  (none)")
@@ -853,11 +866,13 @@ func getSchedule(ctx context.Context, client *msgraphsdk.GraphServiceClient, mai
 			slots := freeRangesFromView(availabilityView, windowStart, time.Hour)
 			for _, s := range slots {
 				fmt.Printf("  %s — %s\n", s.Start.Format("2006-01-02 15:04"), s.End.Format("2006-01-02 15:04 MST"))
+				quiet.Row(s.Start.Format(time.RFC3339), s.End.Format(time.RFC3339), "Free")
 			}
 			if len(slots) == 0 {
 				fmt.Println("  (none)")
 			}
 		default:
+			quiet.Row(availabilityView, firstSlot)
 			fmt.Printf("Merged view:   %s (one digit per hour)\n", availabilityView)
 			fmt.Printf("First slot:    %s\n", firstSlot)
 		}
@@ -1180,7 +1195,7 @@ func printTimeSlots(outputFormat, mailbox, recipient string, durationMinutes int
 		for _, s := range slots {
 			out = append(out, slotJSON{Start: s.Start.Format(time.RFC3339), End: s.End.Format(time.RFC3339)})
 		}
-		printJSON(out)
+		printDataJSON(out)
 		return
 	}
 
@@ -1197,6 +1212,7 @@ func printTimeSlots(outputFormat, mailbox, recipient string, durationMinutes int
 	}
 	for i, s := range slots {
 		fmt.Printf("%d. %s — %s\n", i+1, s.Start.Format("Mon 2006-01-02 15:04"), s.End.Format("15:04 MST"))
+		quiet.Row(s.Start.Format(time.RFC3339), s.End.Format(time.RFC3339))
 	}
 }
 
@@ -1242,7 +1258,7 @@ func exportInbox(ctx context.Context, client *msgraphsdk.GraphServiceClient, mai
 
 	if messageCount == 0 {
 		if config.OutputFormat == "json" {
-			printJSON([]interface{}{})
+			printDataJSON([]interface{}{})
 		} else {
 			fmt.Println("No messages found.")
 		}
@@ -1254,7 +1270,7 @@ func exportInbox(ctx context.Context, client *msgraphsdk.GraphServiceClient, mai
 
 	// Print JSON output if requested
 	if config.OutputFormat == "json" {
-		printJSON(formatMessagesOutput(messages))
+		printDataJSON(formatMessagesOutput(messages))
 	}
 
 	// Create export directory
@@ -1330,7 +1346,7 @@ func searchAndExport(ctx context.Context, client *msgraphsdk.GraphServiceClient,
 
 	if messageCount == 0 {
 		if config.OutputFormat == "json" {
-			printJSON([]interface{}{}) // Empty array
+			printDataJSON([]interface{}{}) // Empty array
 		} else {
 			fmt.Printf("No message found with Internet Message ID: %s\n", messageID)
 		}
@@ -1342,7 +1358,7 @@ func searchAndExport(ctx context.Context, client *msgraphsdk.GraphServiceClient,
 
 	// Print JSON output if requested
 	if config.OutputFormat == "json" {
-		printJSON(formatMessagesOutput(messages))
+		printDataJSON(formatMessagesOutput(messages))
 	}
 
 	// Create export directory
@@ -1388,7 +1404,7 @@ func exportMessages(ctx context.Context, client *msgraphsdk.GraphServiceClient, 
 
 	if messageCount == 0 {
 		if config.OutputFormat == "json" {
-			printJSON([]interface{}{}) // Empty array
+			printDataJSON([]interface{}{}) // Empty array
 		} else {
 			fmt.Println("No messages found matching the given criteria.")
 		}
@@ -1400,7 +1416,7 @@ func exportMessages(ctx context.Context, client *msgraphsdk.GraphServiceClient, 
 
 	// Print JSON output if requested
 	if config.OutputFormat == "json" {
-		printJSON(formatMessagesOutput(messages))
+		printDataJSON(formatMessagesOutput(messages))
 	}
 
 	// Create export directory
@@ -1439,6 +1455,7 @@ func exportMessages(ctx context.Context, client *msgraphsdk.GraphServiceClient, 
 		if config.OutputFormat != "json" {
 			fmt.Printf("Successfully exported message: %s -> %s\n", derefOr(message.GetSubject(), "(no subject)"), filePath)
 		}
+		quiet.Row(filePath)
 		if logger != nil {
 			rlog.Write(ActionExportMessages, StatusSuccess, mailbox, "Exported successfully", messageID, filePath)
 		}
@@ -1878,6 +1895,7 @@ func exportMessageToJSON(message models.Messageable, dir string, config *Config)
 	}
 
 	logVerbose(config.VerboseMode, "Exported message to %s", filePath)
+	quiet.Row(filePath)
 	return nil
 }
 
@@ -2117,4 +2135,15 @@ func formatScheduleOutput(schedules []models.ScheduleInformationable) []map[stri
 		output = append(output, schMap)
 	}
 	return output
+}
+
+// printDataJSON writes the JSON payload of a data action. Unlike printJSON it
+// writes to the real stdout even in --quiet mode, because the data is the
+// essential output of the action.
+func printDataJSON(data interface{}) {
+	encoder := json.NewEncoder(quiet.Stdout())
+	encoder.SetIndent("", "  ")
+	if err := encoder.Encode(data); err != nil {
+		fmt.Fprintf(os.Stderr, "Error encoding JSON output: %v\n", err)
+	}
 }

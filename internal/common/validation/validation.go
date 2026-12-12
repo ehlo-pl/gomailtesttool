@@ -74,7 +74,7 @@ func ValidateGUID(guid, fieldName string) error {
 //   - Relative paths within working directory are ALLOWED (e.g., ./certs/cert.pfx, subdir/cert.pfx)
 //   - Relative paths attempting to escape working directory are REJECTED (e.g., ../../etc/passwd)
 //
-// Use Case: This function is used for validating -pfxpath flag where authorized users
+// Use Case: This function is used for validating the --pfx flag where authorized users
 // specify certificate files. Users are trusted (CLI tool context), but defense-in-depth
 // prevents accidental directory traversal.
 //

@@ -64,6 +64,10 @@ and (for SMTPS) TLS state. Detects Exchange Online servers.`,
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("smtptool", ActionTestConnect, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -108,6 +112,10 @@ protocol version, cipher suite, certificate chain, SANs, expiry, and security wa
 
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
 
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("smtptool", ActionTestStartTLS, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
@@ -156,6 +164,10 @@ after STARTTLS; use --starttls to require it.`,
 
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
 
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("smtptool", ActionTestAuth, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
@@ -211,6 +223,10 @@ upgrades to TLS automatically, and logs the result (including TLS details) to CS
 
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
 
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("smtptool", ActionSendMail, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {

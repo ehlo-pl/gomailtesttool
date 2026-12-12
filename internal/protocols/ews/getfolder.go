@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 )
 
 // getFolder calls GetFolder(Inbox) and displays folder properties.
@@ -65,6 +66,7 @@ func getFolder(ctx context.Context, config *Config, csvLogger logger.Logger, slo
 	fmt.Printf("  Total Count:   %d\n", folder.TotalCount)
 	fmt.Printf("  Unread Count:  %d\n", folder.UnreadCount)
 	fmt.Printf("  Folder ID:     %s\n", folder.FolderID.ID)
+	quiet.Row(folder.FolderID.ID, folder.DisplayName, fmt.Sprintf("%d", folder.TotalCount), fmt.Sprintf("%d", folder.UnreadCount))
 	fmt.Printf("\n  Response time: %d ms\n\n", elapsed)
 	fmt.Println("✓ GetFolder completed successfully")
 

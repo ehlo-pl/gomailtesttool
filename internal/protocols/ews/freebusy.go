@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 )
 
 // Normalized free/busy status values returned by mapFreeBusyStatus.
@@ -226,6 +227,9 @@ func freeBusy(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 		fmt.Printf("✓ PASS  %s (%d event(s), response time: %d ms)\n",
 			r.Mailbox, r.EventCount, elapsed)
 		printFreeBusySlots(r.Slots, loc)
+		for _, s := range r.Slots {
+			quiet.Row(r.Mailbox, s.StartUTC.In(loc).Format(time.RFC3339), s.EndUTC.In(loc).Format(time.RFC3339), s.Status)
+		}
 		writeRow(r.Mailbox, "SUCCESS", r.EventCount, elapsed, "")
 		logger.LogInfo(slogLogger, "freebusy mailbox ok",
 			"mailbox", r.Mailbox, "events", r.EventCount)

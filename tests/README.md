@@ -43,7 +43,7 @@ Get-ChildItem -Path tests -Filter 'Test-*.ps1' | ForEach-Object { & $_.FullName 
 - `Test-BuildProcess.ps1` - Test build script execution
 - `Test-GitOperations.ps1` - Test ghabuild.ps1 script
 - `Test-EnvVariables.ps1` - Test environment variable processing
-- `Test-CountParameter.ps1` - Test -count flag functionality
+- `Test-CountParameter.ps1` - Test --count flag functionality
 
 ## Testing Framework
 

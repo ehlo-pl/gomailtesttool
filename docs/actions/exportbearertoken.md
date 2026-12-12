@@ -30,6 +30,7 @@ The action has no flags of its own.
 
 - **msgraph** writes no log file, and prints only the token (or the JSON object).
 - **Gmail** also prints a `Logging to:` line, so plain command substitution captures more than the token. It writes a row to `_gmailtool_exportbearertoken_<date>.csv` ([location](README.md#log-files)) recording that a token was exported, not the token.
+- `--quiet` prints only the token ([details](README.md#quiet-mode)).
 
 ## See also
 

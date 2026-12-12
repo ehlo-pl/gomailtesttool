@@ -10,6 +10,7 @@ import (
 
 	"github.com/ehlo-pl/gomailtesttool/internal/common/export"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 	"github.com/ehlo-pl/gomailtesttool/internal/jmap/protocol"
 )
 
@@ -110,6 +111,7 @@ func exportMessages(ctx context.Context, config *Config, csvLogger logger.Logger
 		}
 
 		fmt.Printf("  Exported: %s\n", blobName)
+		quiet.Row(blobName)
 		writeRow(msgId, email.Subject, blobName, "")
 		successCount++
 	}

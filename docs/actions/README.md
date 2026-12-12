@@ -77,3 +77,32 @@ The column names are the CSV header row and the JSON keys (plus `timestamp`). Th
 ### Output format
 
 `--output text|json` (`<PREFIX>OUTPUT`) exists on SMTP, IMAP, POP3, msgraph and Gmail. Only msgraph and Gmail actions change their console output with it; the SMTP, IMAP and POP3 commands accept the flag but print text either way. JMAP and EWS have no `--output` flag.
+
+### Quiet mode
+
+`--quiet` / `-q` (`<PREFIX>QUIET`, e.g. `SMTPQUIET`) is on every protocol and every action. It is meant for scripts and monitoring checks:
+
+- **Operation actions** (`testconnect`, `testauth`, `teststarttls`, `sendmail`, `draft`, `sendinvite`, `respondmeeting`, `deletemessages`/`removemessages`) print nothing to stdout or stderr. Only the exit code tells the result: `0` for success, `1` for failure.
+- **Data actions** print only their data to stdout: one record per line, fields separated by a tab, with no header, progress lines or summary. Tabs and line breaks inside a field become spaces. With `--output json` (msgraph, Gmail), they print only the JSON payload.
+
+| Action | Fields per line |
+|--------|-----------------|
+| `listmail`, `getinbox` | ID (IMAP UID, POP3 UIDL, JMAP/EWS/msgraph/Gmail ID), date, from, subject, Message-ID (no Message-ID on EWS) |
+| `listfolders` | name, total messages, unread messages |
+| `getevents` | start, end, subject, event ID |
+| `getschedule` | msgraph `--view list/busy/free`: start, end, status; merged view (msgraph default, EWS): availability string, first slot. Gmail: start, end, `Busy` |
+| `findtimeslot` | slot start, slot end (RFC 3339) |
+| `exportmessages`, `exportinbox`, `searchandexport` | path of each exported file |
+| `exportbearertoken` | the token |
+| EWS `freebusy` | mailbox, start, end, status |
+| EWS `getfolder` | folder ID, name, total, unread |
+| EWS `autodiscover` | EWS URL (internal, then external if different) |
+
+The result log files are still written. Runtime errors are not printed: check the exit code and the log file.
+
+`--quiet` cannot be combined with `--verbose` or `--loglevel debug`. msgraph `removemessages --quiet` also needs `--confirmdelete`, because the confirmation prompt can't be shown. These errors are reported normally, before quiet mode starts.
+
+```bash
+gomailtest smtp testconnect --host smtp.example.com --port 587 -q && echo up || echo down
+gomailtest imap listmail -q --count 50 | cut -f4      # subjects only
+```

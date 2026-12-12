@@ -135,7 +135,7 @@ func GetExchangeDiagnostics(capabilities protocol.Capabilities) []string {
 func GetExchangeWarnings() []string {
 	warnings := []string{
 		"Exchange typically restricts relay for unauthenticated connections",
-		"Authentication usually requires TLS on port 587 (use -action teststarttls first)",
+		"Authentication usually requires TLS on port 587 (run 'gomailtest smtp teststarttls' first)",
 		"Exchange Online/Microsoft 365 requires modern authentication (OAuth 2.0)",
 		"On-premises Exchange: Ensure proper SMTP connector configuration for relay",
 		"Anonymous relay is typically disabled by default for security",

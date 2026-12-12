@@ -1,0 +1,41 @@
+package ews
+
+import (
+	"testing"
+
+	"github.com/spf13/viper"
+)
+
+func TestQuietFromEnv(t *testing.T) {
+	t.Setenv("EWSQUIET", "true")
+	v := viper.New()
+	BindEnvs(v)
+	if cfg := ConfigFromViper(v); !cfg.Quiet {
+		t.Error("EWSQUIET=true did not set Config.Quiet")
+	}
+}
+
+func TestApplyQuietConflicts(t *testing.T) {
+	tests := []struct {
+		name string
+		cfg  Config
+	}{
+		{"quiet with verbose", Config{Quiet: true, VerboseMode: true, LogLevel: "INFO"}},
+		{"quiet with debug loglevel", Config{Quiet: true, LogLevel: "DEBUG"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := tt.cfg
+			if err := applyQuiet(&cfg); err == nil {
+				t.Error("expected validation error, got nil")
+			}
+		})
+	}
+}
+
+func TestApplyQuietDisabledIsNoop(t *testing.T) {
+	cfg := &Config{VerboseMode: true, LogLevel: "DEBUG"}
+	if err := applyQuiet(cfg); err != nil {
+		t.Errorf("applyQuiet without --quiet returned %v", err)
+	}
+}

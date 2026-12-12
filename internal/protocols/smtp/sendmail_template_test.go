@@ -39,7 +39,7 @@ func TestValidateConfiguration_Template(t *testing.T) {
 			mutate: func(c *Config, dir string) {
 				c.TemplateVars = []string{"Name=World"}
 			},
-			errorMsg: "-template-vars requires -template",
+			errorMsg: "--template-vars requires --template",
 		},
 		{
 			name: "template with bodyhtml",
@@ -47,7 +47,7 @@ func TestValidateConfiguration_Template(t *testing.T) {
 				c.Template = filepath.Join(dir, "body.html")
 				c.BodyHTML = "<p>x</p>"
 			},
-			errorMsg: "cannot use both -template and -bodyhtml",
+			errorMsg: "cannot use both --template and --bodyhtml",
 		},
 		{
 			name: "template with body",
@@ -55,7 +55,7 @@ func TestValidateConfiguration_Template(t *testing.T) {
 				c.Template = filepath.Join(dir, "body.html")
 				c.Body = "custom body"
 			},
-			errorMsg: "cannot use both -template and -body",
+			errorMsg: "cannot use both --template and --body",
 		},
 		{
 			name: "invalid template-vars format",
@@ -63,7 +63,7 @@ func TestValidateConfiguration_Template(t *testing.T) {
 				c.Template = filepath.Join(dir, "body.html")
 				c.TemplateVars = []string{"noequals"}
 			},
-			errorMsg: "invalid -template-vars",
+			errorMsg: "invalid --template-vars",
 		},
 		{
 			name: "eml template with attachments",
@@ -96,7 +96,7 @@ func TestValidateConfiguration_Template(t *testing.T) {
 				c.Template = filepath.Join(dir, "body.html")
 				c.From = ""
 			},
-			errorMsg: "sendmail requires -from",
+			errorMsg: "sendmail requires --from",
 		},
 		{
 			name: "html template with vars is valid",

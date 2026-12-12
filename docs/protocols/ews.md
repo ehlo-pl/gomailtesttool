@@ -441,6 +441,7 @@ gomailtest ews exportmessages --host mail.example.com --username "CORP\user" \
 | `--ipv4` | `false` | Force IPv4: resolve --host to an A record and connect over IPv4 |
 | `--ipv6` | `false` | Force IPv6: resolve --host to an AAAA record and connect over IPv6 |
 | `--verbose` | `false` | Enable verbose output |
+| `--quiet`, `-q` | `false` | Suppress all output; data actions print only data (see [quiet mode](../actions/README.md#quiet-mode)). Not with `--verbose` (env `EWSQUIET`) |
 | `--loglevel` | `INFO` | Logging level: `DEBUG`, `INFO`, `WARN`, `ERROR` |
 | `--logformat` | `csv` | Log file format: `csv`, `json` |
 

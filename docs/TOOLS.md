@@ -246,6 +246,34 @@ gomailtest msgraph exportmessages --bearertoken "eyJ0..." \
 
 ---
 
+## Companion tool: DMARC analyzer
+
+`dmarcanalyzer` (built from `apps/DMARCanalyzer`, `make build-dmarc`) reuses the msgraph, gmail, imap and pop3
+connection settings to collect DMARC aggregate report e-mails as `.eml`, extract them into SQLite and report
+by period. See [apps/DMARCanalyzer/README.md](apps/DMARCanalyzer/README.md).
+
+```bash
+dmarcanalyzer collect imap --host imap.example.com --imaps --username dmarc@example.com --password "..." --folder DMARC
+dmarcanalyzer report --period week --last 90d --format html --out dmarc.html
+```
+
+---
+
+## Companion tool: TestMailFlow
+
+`testmailflow` (built from `apps/TestMailFlow`, `make build-tmf`) sends probe messages over SMTP or Microsoft Graph
+and verifies over Graph, Gmail, IMAP or POP3 that they arrive, as a Windows service or foreground process.
+See [apps/TestMailFlow/README.md](apps/TestMailFlow/README.md).
+
+```bash
+testmailflow validate --config tmf.yaml --connect
+testmailflow once --config tmf.yaml
+testmailflow service install --config C:/tmf/tmf.yaml
+testmailflow status --config tmf.yaml
+```
+
+---
+
 ## Choosing the Right Protocol
 
 | Scenario | Recommended Subcommand |

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 	"github.com/ehlo-pl/gomailtesttool/internal/jmap/protocol"
 )
 
@@ -49,6 +50,7 @@ func listFolders(ctx context.Context, config *Config, csvLogger logger.Logger, s
 			role = *mb.Role
 		}
 		fmt.Printf("  %-34s %-14s %6d   %6d\n", mb.Name, role, mb.TotalEmails, mb.UnreadEmails)
+		quiet.Row(mb.Name, fmt.Sprintf("%d", mb.TotalEmails), fmt.Sprintf("%d", mb.UnreadEmails))
 
 		parentId := ""
 		if mb.ParentId != nil {

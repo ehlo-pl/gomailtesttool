@@ -42,6 +42,7 @@ At least one of `--messageid` or `--subject` is required; msgraph also accepts `
 - **Where it searches:** IMAP one folder; POP3 the maildrop; JMAP and Gmail the whole account; EWS the `allitems` search folder; msgraph all messages unless `--folder` is set.
 - **POP3** has no server-side search: the tool reads each message's headers with `TOP` until it has `--count` matches.
 - `gmail searchandexport` is an alias. `msgraph searchandexport` and `msgraph exportinbox` are deprecated and write JSON, not `.eml`.
+- `--quiet` prints only the path of each exported file, one per line ([details](README.md#quiet-mode)).
 
 ## Output and log files
 

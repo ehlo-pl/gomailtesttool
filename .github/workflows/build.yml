@@ -281,7 +281,7 @@ jobs:
       with:
         files: '*.zip'
         body: |
-          ## gomailtesttool Suite v4.0 - Email Infrastructure Testing Tools
+          ## gomailtesttool Suite ${{ github.ref_name  }} - Email Infrastructure Testing Tools
 
           Portable CLI tools for comprehensive email infrastructure testing, now split into focused binaries.
 
@@ -327,7 +327,7 @@ jobs:
 
           **SMTP Testing:**
           ```bash
-          ./gomailtest smtp testconnect --host smtp.example.com --port 25
+          ./gomailtest smtp testconnect  --host smtp.example.com --port 25
           ./gomailtest smtp teststarttls --host smtp.example.com --port 587
           ```
 
@@ -341,20 +341,20 @@ jobs:
           **POP3 Testing:**
           ```bash
           ./gomailtest pop3 testconnect --host pop.example.com --pop3s
-          ./gomailtest pop3 listmail --host pop.example.com --pop3s \
+          ./gomailtest pop3 listmail    --host pop.example.com --pop3s \
             --username user@example.com --password "app-password"
           ```
 
           **JMAP Testing:**
           ```bash
-          ./gomailtest jmap testconnect --host jmap.fastmail.com
+          ./gomailtest jmap testconnect  --host jmap.fastmail.com
           ./gomailtest jmap getmailboxes --host jmap.fastmail.com \
             --username user@fastmail.com --accesstoken "token"
           ```
 
           **EWS / Microsoft Graph:**
           ```bash
-          ./gomailtest-exchange ews testconnect --host mail.example.com
+          ./gomailtest-exchange ews testconnect  --host mail.example.com
           ./gomailtest-exchange msgraph getinbox --tenantid "..." --clientid "..." --secret "..." \
             --mailbox "user@example.com"
           ```

@@ -19,7 +19,7 @@ Please include as much information as possible to help us reproduce the issue. W
 The protocol commands (`smtp`, `imap`, `pop3`, `jmap`, `ews`, `msgraph`, and `gmail`) are designed as **diagnostic CLI utilities for authorized personnel**. Their intended input is supplied by an administrator running the command, not directly by an untrusted caller. `serve` is a separate, opt-in mode that deliberately exposes a network API; its additional trust boundary and deployment requirements are described below.
 
 **✅ Trusted Input Sources:**
-- **CLI flags** (`-host`, `-subject`, `-from`, etc.) are provided by authorized users
+- **CLI flags** (`--host`, `--subject`, `--from`, etc.) are provided by authorized users
 - **Environment variables** (`SMTPHOST`, `MSGRAPHSECRET`, etc.) are set by administrators
 - **Purpose**: Testing, diagnostics, troubleshooting, and automation by IT staff
 
@@ -114,7 +114,7 @@ When reporting security issues, please provide:
 
 **Vulnerability Description:**
 
-An OData injection vulnerability was discovered in the `searchAndExport` function that allowed authenticated users to bypass filter constraints and export arbitrary mailbox content. The `-messageid` parameter was directly interpolated into an OData filter string without validation or sanitization, enabling injection of malicious OData operators.
+An OData injection vulnerability was discovered in the `searchAndExport` function that allowed authenticated users to bypass filter constraints and export arbitrary mailbox content. The `--messageid` parameter was directly interpolated into an OData filter string without validation or sanitization, enabling injection of malicious OData operators.
 
 **Attack Scenario:**
 ```powershell

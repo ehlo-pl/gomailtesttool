@@ -9,13 +9,14 @@ import (
 	"time"
 
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 )
 
 // EWS response types for FindItem.
 
 type findItemResponseEnvelope struct {
-	XMLName struct{}           `xml:"Envelope"`
-	Body    findItemRespBody   `xml:"Body"`
+	XMLName struct{}         `xml:"Envelope"`
+	Body    findItemRespBody `xml:"Body"`
 }
 
 type findItemRespBody struct {
@@ -31,10 +32,10 @@ type findItemRespMessages struct {
 }
 
 type findItemRespMessage struct {
-	ResponseClass string         `xml:"ResponseClass,attr"`
-	ResponseCode  string         `xml:"ResponseCode"`
-	MessageText   string         `xml:"MessageText"`
-	RootFolder    findItemRoot   `xml:"RootFolder"`
+	ResponseClass string       `xml:"ResponseClass,attr"`
+	ResponseCode  string       `xml:"ResponseCode"`
+	MessageText   string       `xml:"MessageText"`
+	RootFolder    findItemRoot `xml:"RootFolder"`
 }
 
 type findItemRoot struct {
@@ -124,6 +125,7 @@ func listMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 			from = fmt.Sprintf("%s <%s>", item.From.Mailbox.Name, item.From.Mailbox.EmailAddress)
 		}
 		fmt.Printf("%d. %s\n   From: %s\n   Date: %s\n\n", i+1, item.Subject, from, item.DateTimeReceived)
+		quiet.Row(item.ItemId.ID, item.DateTimeReceived, from, item.Subject)
 		writeListMailCSV(csvLogger, slogLogger, config, item.Subject, from, item.DateTimeReceived, elapsed, "")
 	}
 

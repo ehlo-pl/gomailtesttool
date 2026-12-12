@@ -74,6 +74,10 @@ CalendarView (recurring meetings are expanded). Defaults to the next 7 days.`,
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("ewstool", ActionGetEvents, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -122,6 +126,10 @@ SendMeetingInvitations="SendToAllAndSaveCopy", inviting the --to attendees.`,
 
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
 
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("ewstool", ActionSendInvite, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
@@ -176,6 +184,10 @@ use --send-response=false to save locally without sending.`,
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("ewstool", ActionRespondMeeting, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -227,6 +239,10 @@ via GetUserAvailability. Defaults to the next 24 hours in hourly slots.`,
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("ewstool", ActionGetSchedule, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -277,6 +293,10 @@ to working hours (08:00-17:00 UTC, Monday-Friday).`,
 
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
 
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("ewstool", ActionFindTimeSlot, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
@@ -334,6 +354,10 @@ in the specified --timezone (default: UTC).`,
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("ewstool", ActionFreeBusy, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -387,6 +411,10 @@ Reports TLS version, cipher suite, and certificate details.`,
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("ewstool", ActionTestConnect, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -433,6 +461,10 @@ Auth method is auto-detected: NTLM if username contains backslash, Bearer if acc
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("ewstool", ActionTestAuth, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -478,6 +510,10 @@ total item count, unread count, and folder ID.`,
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("ewstool", ActionGetFolder, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -516,6 +552,10 @@ func newListFoldersCmd(v *viper.Viper) *cobra.Command {
 			}
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("ewstool", ActionListFolders, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -545,6 +585,10 @@ func newListMailCmd(v *viper.Viper) *cobra.Command {
 			}
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("ewstool", ActionListMail, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -582,6 +626,10 @@ func newSendMailCmd(v *viper.Viper) *cobra.Command {
 			}
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("ewstool", ActionSendMail, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -638,6 +686,10 @@ func newDraftCmd(v *viper.Viper) *cobra.Command {
 			}
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("ewstool", ActionSaveDraft, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -686,6 +738,10 @@ func newExportMessagesCmd(v *viper.Viper) *cobra.Command {
 			}
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("ewstool", ActionExportMessages, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -722,6 +778,10 @@ func newDeleteMessagesCmd(v *viper.Viper) *cobra.Command {
 			}
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("ewstool", ActionDeleteMessages, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -762,6 +822,10 @@ Useful for diagnosing Exchange client configuration issues.`,
 
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
 
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("ewstool", ActionAutodiscover, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {

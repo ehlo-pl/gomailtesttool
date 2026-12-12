@@ -49,9 +49,7 @@ Create a new file `ChangeLog/2.1.0.md`:
 ### Step 3: Verify Build (Optional)
 ```powershell
 .\build-all.ps1
-.\msgraphtool.exe -version
-# Should output: ... Version 2.1.0
-.\smtptool.exe -version
+.\bin\gomailtest.exe --version
 # Should output: ... Version 2.1.0
 ```
 

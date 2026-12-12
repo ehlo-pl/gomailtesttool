@@ -400,6 +400,7 @@ gomailtest msgraph testauth --tenantid "..." --clientid "..." --secret "..." --o
 | `--retrydelay` | Retry delay (milliseconds) | `MSGRAPHRETRYDELAY` | 2000 |
 | `--count` | Number of items to retrieve | `MSGRAPHCOUNT` | 3 |
 | `--verbose` | Enable verbose output | — | false |
+| `--quiet`, `-q` | Suppress all output; data actions print only data (see [quiet mode](../actions/README.md#quiet-mode)). Not with `--verbose` | `MSGRAPHQUIET` | false |
 | `--loglevel` | Log level: DEBUG, INFO, WARN, ERROR | `MSGRAPHLOGLEVEL` | INFO |
 | `--logformat` | Log file format: csv, json | `MSGRAPHLOGFORMAT` | csv |
 

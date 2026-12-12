@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 )
 
 // EWS response types for FindItem with CalendarView.
@@ -127,6 +128,7 @@ func getEvents(ctx context.Context, config *Config, csvLogger logger.Logger, slo
 			organizer = fmt.Sprintf("%s <%s>", item.Organizer.Mailbox.Name, item.Organizer.Mailbox.EmailAddress)
 		}
 		fmt.Printf("%d. %s\n   Organizer: %s\n   Start: %s\n   End:   %s\n\n", i+1, item.Subject, organizer, item.Start, item.End)
+		quiet.Row(item.Start, item.End, item.Subject, item.ItemId.ID)
 		writeRow("SUCCESS", item.Subject, organizer, item.Start, item.End, elapsed, "")
 	}
 
