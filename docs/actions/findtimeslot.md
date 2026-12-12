@@ -27,7 +27,7 @@ The working hours are fixed; there is no flag for them or for another time zone.
 
 ## Log files
 
-`_<prefix>_findtimeslot_<date>.csv` ([prefixes and location](README.md#log-files)). EWS columns: `Action, Status, Server, Port, Username, Recipient, Duration_Minutes, Slot_Start, Slot_End, Response_Time_ms, Error`. msgraph and Gmail rows have [no header](README.md#log-files): action, status, mailbox, recipient, slot start, slot end.
+`_<prefix>_findtimeslot_<date>.csv` ([prefixes and location](README.md#log-files)). EWS columns: `Action, Status, Server, Port, Username, Recipient, Duration_Minutes, Slot_Start, Slot_End, Response_Time_ms, Error`. msgraph and Gmail columns: `Action, Status, Mailbox, Recipient, Slot_Start, Slot_End`.
 
 ## See also
 

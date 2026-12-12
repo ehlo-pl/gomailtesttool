@@ -60,7 +60,7 @@ TLS flags work as in [testconnect](testconnect.md). Use `--starttls` or implicit
 | JMAP | `Action, Status, Server, Port, Username, Auth_Method, API_URL, Accounts, Error` |
 | EWS | `Action, Status, Server, Port, Username, AuthMethod, Response_Time_ms, Error` |
 | msgraph | `Action, Status, App_Name, Assigned_Roles, Token_Expiry, Mailbox_Check, Error` |
-| Gmail | no header: action, status, mailbox, message count. A failed test writes no row. |
+| Gmail | `Action, Status, Mailbox, Result` (`Result` is the message count) |
 
 ## See also
 

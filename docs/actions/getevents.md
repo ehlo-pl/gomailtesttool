@@ -31,7 +31,7 @@ The event IDs printed by msgraph are what [respondmeeting](respondmeeting.md) ta
 
 ## Log files
 
-`_<prefix>_getevents_<date>.csv` ([prefixes and location](README.md#log-files)). EWS columns: `Action, Status, Server, Port, Username, Subject, Organizer, Start, End, Response_Time_ms, Error`. msgraph and Gmail rows have [no header](README.md#log-files): action, status, mailbox, subject, event ID (msgraph adds a summary row).
+`_<prefix>_getevents_<date>.csv` ([prefixes and location](README.md#log-files)). EWS columns: `Action, Status, Server, Port, Username, Subject, Organizer, Start, End, Response_Time_ms, Error`. msgraph and Gmail columns: `Action, Status, Mailbox, Subject, Event_ID` (msgraph adds a summary row).
 
 ## See also
 

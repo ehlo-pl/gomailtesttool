@@ -48,8 +48,8 @@ Note that `--mailbox` names a folder for IMAP, but the mailbox owner's address f
 | POP3 | `Action, Status, Server, Port, Total_Messages, Total_Size, Message_Number, Subject, From, To, Date, MessageID, UIDL, Error` |
 | JMAP | `Action, Status, Server, Subject, From, To, ReceivedAt, MessageID, Preview, Error` |
 | EWS | `Action, Status, Server, Port, Username, Subject, From, DateTimeReceived, Response_Time_ms, Error` |
-| msgraph | no header: action, status, mailbox, folder, subject, from, to, received, Message-ID |
-| Gmail | no header: action, status, mailbox, label, subject, from, to, date, Message-ID, Gmail ID |
+| msgraph | `Action, Status, Mailbox, Folder, Subject, From, To, Received, Message_ID` |
+| Gmail | `Action, Status, Mailbox, Label, Subject, From, To, Date, Message_ID, Gmail_ID` |
 
 ## See also
 

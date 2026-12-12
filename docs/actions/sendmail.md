@@ -71,8 +71,8 @@ Variables are the protocol prefix plus the flag name without hyphens (`SMTPTO`, 
 | SMTP | `Action, Status, Server, Port, Connect_Address, From, To, Cc, Bcc, Subject, Body_Type, Attachment_Count, SMTP_Response_Code, Message_ID, TLS_Version, Cipher_Suite, Cipher_Strength, Cert_Subject, Cert_Issuer, Cert_SANs, Cert_Valid_From, Cert_Valid_To, Cert_Verification_Status, Error` |
 | JMAP | `Action, Status, Server, To, Subject, Error` |
 | EWS | `Action, Status, Server, Port, Username, To, Subject, Response_Time_ms, Error` |
-| msgraph | no header: action, status, mailbox, to, cc, bcc, subject, body type, attachment count. JSON logging is [empty](README.md#log-files). |
-| Gmail | no header: action, status, mailbox, to, subject. JSON logging is [empty](README.md#log-files). |
+| msgraph | `Action, Status, Mailbox, To, Cc, Bcc, Subject, Body_Type, Attachment_Count` |
+| Gmail | `Action, Status, Mailbox, To, Subject` |
 
 `--body-source` reads these logs to avoid repeating an article, RFC or poem already named in a subject.
 

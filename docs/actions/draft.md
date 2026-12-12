@@ -36,7 +36,7 @@ Variables are the protocol prefix plus the flag name without hyphens (`EWSTO`, `
 
 ## Log files
 
-`_<prefix>_draft_<date>.csv`, prefix `ewstool`, `msgraphtool` or `gmailtool` ([location](README.md#log-files)). EWS columns: `Action, Status, Server, Port, Username, To, Subject, Response_Time_ms, Error`. msgraph and Gmail rows have [no header](README.md#log-files) and follow their `sendmail` layout.
+`_<prefix>_draft_<date>.csv`, prefix `ewstool`, `msgraphtool` or `gmailtool` ([location](README.md#log-files)). EWS columns: `Action, Status, Server, Port, Username, To, Subject, Response_Time_ms, Error`. msgraph and Gmail use their [`sendmail` columns](sendmail.md#output-and-log-files).
 
 ## See also
 

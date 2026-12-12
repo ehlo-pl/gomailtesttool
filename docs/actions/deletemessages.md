@@ -54,7 +54,7 @@ The same applies to `exportmessages --delete`.
 
 ## Log files
 
-`_<prefix>_deletemessages_<date>.csv` ([prefixes and location](README.md#log-files)); msgraph writes `_msgraphtool_removemessages_<date>.csv`. IMAP, POP3, JMAP and EWS use the same columns as [exportmessages](exportmessages.md#output-and-log-files), with an empty file column. msgraph and Gmail rows have [no header](README.md#log-files): action, status, mailbox, result, message ID.
+`_<prefix>_deletemessages_<date>.csv` ([prefixes and location](README.md#log-files)); msgraph writes `_msgraphtool_removemessages_<date>.csv`. IMAP, POP3, JMAP and EWS use the same columns as [exportmessages](exportmessages.md#output-and-log-files), with an empty file column. msgraph columns: `Action, Status, Mailbox, Result, Message_ID, File_Path` (the file column is empty). Gmail columns: `Action, Status, Mailbox, Result, Gmail_ID`.
 
 ## See also
 

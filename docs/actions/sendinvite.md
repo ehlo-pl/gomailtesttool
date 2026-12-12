@@ -35,7 +35,7 @@ Variables are the protocol prefix plus the flag name (`EWSTO`, `GMAILSTART`, `MS
 
 ## Log files
 
-`_<prefix>_sendinvite_<date>.csv` ([prefixes and location](README.md#log-files)). EWS columns: `Action, Status, Server, Port, Username, To, Subject, Start, End, Response_Time_ms, Error`. msgraph and Gmail rows have [no header](README.md#log-files): action, status, mailbox, subject, start, end, event ID.
+`_<prefix>_sendinvite_<date>.csv` ([prefixes and location](README.md#log-files)). EWS columns: `Action, Status, Server, Port, Username, To, Subject, Start, End, Response_Time_ms, Error`. msgraph and Gmail columns: `Action, Status, Mailbox, Subject, Start, End, Event_ID`.
 
 ## See also
 

@@ -26,7 +26,7 @@ msgraph needs the `Calendars.ReadWrite` permission. The msgraph ID is printed by
 
 ## Log files
 
-`_<prefix>_respondmeeting_<date>.csv` ([prefixes and location](README.md#log-files)). EWS columns: `Action, Status, Server, Port, Username, ItemID, Response, SendResponse, Response_Time_ms, Error`. msgraph rows have [no header](README.md#log-files): action, status, mailbox, event ID, response.
+`_<prefix>_respondmeeting_<date>.csv` ([prefixes and location](README.md#log-files)). EWS columns: `Action, Status, Server, Port, Username, ItemID, Response, SendResponse, Response_Time_ms, Error`. msgraph columns: `Action, Status, Mailbox, Event_ID, Response`.
 
 ## See also
 

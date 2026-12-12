@@ -39,8 +39,8 @@ The action has no flags of its own; only the [connection and credential flags](R
 | IMAP | `Action, Status, Server, Port, Folder_Name, Attributes, Total_Messages, Unseen, Error` |
 | JMAP | `Action, Status, Server, Mailbox_Id, Mailbox_Name, Role, Total_Emails, Unread_Emails, Parent_Id, Error` |
 | EWS | `Action, Status, Server, Port, Username, Folder_Name, Total_Count, Unread_Count, Folder_ID, Response_Time_ms, Error` |
-| msgraph | no header: action, status, mailbox, name, total, unread, child folders, empty |
-| Gmail | no header: action, status, mailbox, label ID, name, type, total, unread |
+| msgraph | `Action, Status, Mailbox, Name, Total_Items, Unread_Items, Child_Folders, Error` (`Error` is empty) |
+| Gmail | `Action, Status, Mailbox, Label_ID, Name, Type, Total_Messages, Unread_Messages` |
 
 ## See also
 

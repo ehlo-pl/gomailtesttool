@@ -72,7 +72,7 @@ _<prefix>_<action>_<YYYY-MM-DD>.jsonl    (--logformat json)
 
 The path is printed when the command starts (`Logging to: ...`). Files are appended to and created with owner-only permissions. Each CSV row starts with a timestamp; the column lists in these pages leave it out.
 
-**msgraph and Gmail:** only `testconnect` (both) and `testauth` (msgraph) write column names. For their other actions the CSV file has data rows without a header row, and `--logformat json` leaves the `.jsonl` file empty. Use CSV if you need those results.
+The column names are the CSV header row and the JSON keys (plus `timestamp`). The header is written only when the CSV file is new, so a file started by an older version without one stays without one. msgraph and Gmail actions that fail before they have a result log one row with the status `Error: <message>`; `msgraph exportbearertoken` writes no log.
 
 ### Output format
 

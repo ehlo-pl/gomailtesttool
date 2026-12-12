@@ -55,8 +55,8 @@ Result log: `_<prefix>_exportmessages_<date>.csv` ([prefixes and location](READM
 | POP3 | `Action, Status, Server, Port, Message_Number, Subject, Filename, Error` |
 | JMAP | `Action, Status, Server, MessageId, Subject, FilePath, Error` |
 | EWS | `Action, Status, Server, Port, Username, MessageId, Subject, FilePath, Error` |
-| msgraph | no header: action, status, mailbox, result, message ID, file path |
-| Gmail | no header: action, status, mailbox, result, Gmail ID, file path |
+| msgraph | `Action, Status, Mailbox, Result, Message_ID, File_Path` |
+| Gmail | `Action, Status, Mailbox, Result, Gmail_ID, File_Path` |
 
 ## See also
 

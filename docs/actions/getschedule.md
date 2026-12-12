@@ -30,7 +30,7 @@ gomailtest gmail getschedule --credentials sa.json --mailbox user@example.com \
 
 ## Log files
 
-`_<prefix>_getschedule_<date>.csv` ([prefixes and location](README.md#log-files)). EWS columns: `Action, Status, Server, Port, Username, Recipient, Start, End, MergedFreeBusy, First_Slot, Response_Time_ms, Error`. msgraph and Gmail rows have [no header](README.md#log-files) and start with action, status, mailbox, recipient.
+`_<prefix>_getschedule_<date>.csv` ([prefixes and location](README.md#log-files)). EWS columns: `Action, Status, Server, Port, Username, Recipient, Start, End, MergedFreeBusy, First_Slot, Response_Time_ms, Error`. msgraph columns: `Action, Status, Mailbox, Recipient, Start, Availability`. Gmail columns: `Action, Status, Mailbox, Recipient, Result`.
 
 ## See also
 
