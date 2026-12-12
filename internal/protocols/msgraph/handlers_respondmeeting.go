@@ -13,7 +13,9 @@ import (
 // respondMeeting sends an accept, decline, or tentative response to a calendar
 // event via the Microsoft Graph API. The response is sent to the organizer when
 // sendResponse is true (the default).
-func respondMeeting(ctx context.Context, client *msgraphsdk.GraphServiceClient, mailbox, eventID, response, comment string, sendResponse bool, config *Config, csvLogger logger.Logger) error {
+func respondMeeting(ctx context.Context, client *msgraphsdk.GraphServiceClient, mailbox, eventID, response, comment string, sendResponse bool, config *Config, csvLogger logger.Logger) (retErr error) {
+	rlog := newResultLog(csvLogger, ActionRespondMeeting)
+	defer func() { rlog.Fail(retErr, mailbox, eventID, response) }()
 	logVerbose(config.VerboseMode, "Calling Graph API: POST /users/%s/events/%s/%s", mailbox, eventID, response)
 
 	var err error
@@ -68,7 +70,7 @@ func respondMeeting(ctx context.Context, client *msgraphsdk.GraphServiceClient, 
 	}
 
 	if csvLogger != nil {
-		_ = csvLogger.WriteRow([]string{ActionRespondMeeting, status, mailbox, eventID, response})
+		rlog.Write(ActionRespondMeeting, status, mailbox, eventID, response)
 	}
 
 	return returnErr

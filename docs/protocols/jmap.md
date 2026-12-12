@@ -25,6 +25,8 @@ gomailtest jmap getmailboxes --host jmap.fastmail.com \
 
 ## Actions
 
+Common actions, compared across protocols: [testconnect](../actions/testconnect.md), [testauth](../actions/testauth.md), [sendmail](../actions/sendmail.md), [listfolders](../actions/listfolders.md), [listmail](../actions/listmail.md), [exportmessages](../actions/exportmessages.md), [deletemessages](../actions/deletemessages.md).
+
 ### testconnect — Server Connectivity
 
 Connects to the JMAP server via HTTPS and discovers the JMAP session from `/.well-known/jmap`.
@@ -236,7 +238,7 @@ Operations are logged to `%TEMP%\_jmaptool_{action}_{date}.csv`.
 
 ## Related Documentation
 
-- [BUILD.md](../../BUILD.md) — Build instructions
+- [BUILD.md](../BUILD.md) — Build instructions
 - [docs/protocols/imap.md](imap.md) — IMAP tool
 - [SECURITY.md](../../SECURITY.md) — Security policy
 

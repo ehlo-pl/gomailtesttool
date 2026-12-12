@@ -81,7 +81,9 @@ func buildRawMessage(config *Config) (string, error) {
 // SendEmail builds an RFC 5322 message, base64url-encodes it, and sends it via
 // the Gmail API as the impersonated user ("me"). An .eml --template bypasses
 // the message builder: the rendered EML is sent verbatim.
-func SendEmail(ctx context.Context, svc *gmailapi.Service, config *Config, csv logger.Logger) error {
+func SendEmail(ctx context.Context, svc *gmailapi.Service, config *Config, csv logger.Logger) (retErr error) {
+	rlog := newResultLog(csv, ActionSendMail)
+	defer func() { rlog.Fail(retErr, config.Mailbox) }()
 	encoded, err := buildRawMessage(config)
 	if err != nil {
 		return err
@@ -120,14 +122,16 @@ func SendEmail(ctx context.Context, svc *gmailapi.Service, config *Config, csv l
 		fmt.Printf("Message ID: %s\n", sent.Id)
 	}
 
-	writeCSV(csv, []string{ActionSendMail, status, config.Mailbox, strings.Join(config.To, "; "), config.Subject})
+	rlog.Write(ActionSendMail, status, config.Mailbox, strings.Join(config.To, "; "), config.Subject)
 	return returnErr
 }
 
 // SaveDraft builds the same RFC 5322 message as SendEmail but stores it via the
 // Gmail API Drafts.Create endpoint instead of sending it. Requires the
 // gmail.compose scope (gmail.send alone returns 403 on draft creation).
-func SaveDraft(ctx context.Context, svc *gmailapi.Service, config *Config, csv logger.Logger) error {
+func SaveDraft(ctx context.Context, svc *gmailapi.Service, config *Config, csv logger.Logger) (retErr error) {
+	rlog := newResultLog(csv, ActionSaveDraft)
+	defer func() { rlog.Fail(retErr, config.Mailbox) }()
 	encoded, err := buildRawMessage(config)
 	if err != nil {
 		return err
@@ -162,7 +166,7 @@ func SaveDraft(ctx context.Context, svc *gmailapi.Service, config *Config, csv l
 		fmt.Printf("Draft ID: %s\n", draft.Id)
 	}
 
-	writeCSV(csv, []string{ActionSaveDraft, status, config.Mailbox, strings.Join(config.To, "; "), config.Subject})
+	rlog.Write(ActionSaveDraft, status, config.Mailbox, strings.Join(config.To, "; "), config.Subject)
 	return returnErr
 }
 
@@ -207,7 +211,9 @@ func resolveTemplate(config *Config) error {
 }
 
 // listLabels lists all Gmail labels (system + user) with message counts.
-func listLabels(ctx context.Context, svc *gmailapi.Service, config *Config, csv logger.Logger) error {
+func listLabels(ctx context.Context, svc *gmailapi.Service, config *Config, csv logger.Logger) (retErr error) {
+	rlog := newResultLog(csv, ActionListFolders)
+	defer func() { rlog.Fail(retErr, config.Mailbox) }()
 	var res *gmailapi.ListLabelsResponse
 	err := retryGmail(ctx, config, func() error {
 		var apiErr error
@@ -228,19 +234,24 @@ func listLabels(ctx context.Context, svc *gmailapi.Service, config *Config, csv 
 		}
 	}
 
+	if len(res.Labels) == 0 {
+		rlog.Write(ActionListFolders, StatusSuccess, config.Mailbox, "", "No labels found", "", "0", "0")
+	}
 	for _, l := range res.Labels {
-		writeCSV(csv, []string{
+		rlog.Write(
 			ActionListFolders, StatusSuccess, config.Mailbox,
 			l.Id, l.Name, l.Type,
 			fmt.Sprintf("%d", l.MessagesTotal),
 			fmt.Sprintf("%d", l.MessagesUnread),
-		})
+		)
 	}
 	return nil
 }
 
 // listMailByLabel lists recent messages under a specific Gmail label.
-func listMailByLabel(ctx context.Context, svc *gmailapi.Service, config *Config, csv logger.Logger) error {
+func listMailByLabel(ctx context.Context, svc *gmailapi.Service, config *Config, csv logger.Logger) (retErr error) {
+	rlog := newResultLog(csv, ActionListMail)
+	defer func() { rlog.Fail(retErr, config.Mailbox, config.Label) }()
 	label := config.Label
 	if label == "" {
 		label = "INBOX"
@@ -262,7 +273,7 @@ func listMailByLabel(ctx context.Context, svc *gmailapi.Service, config *Config,
 		} else {
 			fmt.Printf("No messages found in label %q.\n", label)
 		}
-		writeCSV(csv, []string{ActionListMail, StatusSuccess, config.Mailbox, label, "No messages found", "N/A", "N/A", "N/A", "N/A", "N/A"})
+		rlog.Write(ActionListMail, StatusSuccess, config.Mailbox, label, "No messages found", "N/A", "N/A", "N/A", "N/A", "N/A")
 		return nil
 	}
 
@@ -285,6 +296,7 @@ func listMailByLabel(ctx context.Context, svc *gmailapi.Service, config *Config,
 		})
 		if gErr != nil {
 			log.Printf("Error fetching message %s: %v", m.Id, enrichGmailAPIError(gErr, "listmail"))
+			rlog.Write(ActionListMail, fmt.Sprintf("%s: %v", StatusError, gErr), config.Mailbox, label, "", "", "", "", "", m.Id)
 			continue
 		}
 		summaries = append(summaries, summary{
@@ -306,7 +318,7 @@ func listMailByLabel(ctx context.Context, svc *gmailapi.Service, config *Config,
 		}
 	}
 	for _, s := range summaries {
-		writeCSV(csv, []string{ActionListMail, StatusSuccess, config.Mailbox, label, s.Subject, s.From, s.To, s.Date, s.MessageID, s.ID})
+		rlog.Write(ActionListMail, StatusSuccess, config.Mailbox, label, s.Subject, s.From, s.To, s.Date, s.MessageID, s.ID)
 	}
 	return nil
 }
@@ -314,7 +326,9 @@ func listMailByLabel(ctx context.Context, svc *gmailapi.Service, config *Config,
 // exportMessages searches by rfc822 Message-ID and/or subject (or a raw Gmail
 // search query when --search is given), then writes each matching message to a
 // .eml file.
-func exportMessages(ctx context.Context, svc *gmailapi.Service, config *Config, csv logger.Logger) error {
+func exportMessages(ctx context.Context, svc *gmailapi.Service, config *Config, csv logger.Logger) (retErr error) {
+	rlog := newResultLog(csv, ActionExportMessages)
+	defer func() { rlog.Fail(retErr, config.Mailbox) }()
 	query := config.SearchQuery
 	if query == "" {
 		query = buildSearchQuery(config.MessageID, config.Subject)
@@ -341,7 +355,7 @@ func exportMessages(ctx context.Context, svc *gmailapi.Service, config *Config, 
 		} else {
 			fmt.Println("No messages found matching the given criteria.")
 		}
-		writeCSV(csv, []string{ActionExportMessages, StatusSuccess, config.Mailbox, "No messages found (0 messages)", "N/A"})
+		rlog.Write(ActionExportMessages, StatusSuccess, config.Mailbox, "No messages found (0 messages)", "N/A", "")
 		return nil
 	}
 
@@ -359,7 +373,7 @@ func exportMessages(ctx context.Context, svc *gmailapi.Service, config *Config, 
 		filePath, exportErr := exportMessageToEML(ctx, svc, config, m.Id, dir)
 		if exportErr != nil {
 			log.Printf("Error exporting message %s: %v", m.Id, exportErr)
-			writeCSV(csv, []string{ActionExportMessages, StatusError, config.Mailbox, exportErr.Error(), m.Id})
+			rlog.Write(ActionExportMessages, StatusError, config.Mailbox, exportErr.Error(), m.Id, "")
 			continue
 		}
 		success++
@@ -367,7 +381,7 @@ func exportMessages(ctx context.Context, svc *gmailapi.Service, config *Config, 
 		if config.OutputFormat != "json" {
 			fmt.Printf("Successfully exported message %s -> %s\n", m.Id, filePath)
 		}
-		writeCSV(csv, []string{ActionExportMessages, StatusSuccess, config.Mailbox, "Exported successfully", m.Id, filePath})
+		rlog.Write(ActionExportMessages, StatusSuccess, config.Mailbox, "Exported successfully", m.Id, filePath)
 	}
 
 	if config.OutputFormat == "json" {
@@ -380,7 +394,9 @@ func exportMessages(ctx context.Context, svc *gmailapi.Service, config *Config, 
 
 // deleteMessages searches for matching messages and moves each one to Gmail's
 // Trash. The raw Gmail query overrides the Message-ID and subject criteria.
-func deleteMessages(ctx context.Context, svc *gmailapi.Service, config *Config, csv logger.Logger) error {
+func deleteMessages(ctx context.Context, svc *gmailapi.Service, config *Config, csv logger.Logger) (retErr error) {
+	rlog := newResultLog(csv, ActionDeleteMessages)
+	defer func() { rlog.Fail(retErr, config.Mailbox) }()
 	query := config.SearchQuery
 	if query == "" {
 		query = buildSearchQuery(config.MessageID, config.Subject)
@@ -402,7 +418,7 @@ func deleteMessages(ctx context.Context, svc *gmailapi.Service, config *Config, 
 		} else {
 			fmt.Println("No messages found matching the given criteria.")
 		}
-		writeCSV(csv, []string{ActionDeleteMessages, StatusSuccess, config.Mailbox, "No messages found (0 messages)", "N/A"})
+		rlog.Write(ActionDeleteMessages, StatusSuccess, config.Mailbox, "No messages found (0 messages)", "N/A")
 		return nil
 	}
 
@@ -415,11 +431,11 @@ func deleteMessages(ctx context.Context, svc *gmailapi.Service, config *Config, 
 		if err != nil {
 			deleteErr := enrichGmailAPIError(err, ActionDeleteMessages)
 			log.Printf("Error moving message %s to Trash: %v", message.Id, deleteErr)
-			writeCSV(csv, []string{ActionDeleteMessages, StatusError, config.Mailbox, deleteErr.Error(), message.Id})
+			rlog.Write(ActionDeleteMessages, StatusError, config.Mailbox, deleteErr.Error(), message.Id)
 			continue
 		}
 		success = append(success, message.Id)
-		writeCSV(csv, []string{ActionDeleteMessages, StatusSuccess, config.Mailbox, "Moved to Trash", message.Id})
+		rlog.Write(ActionDeleteMessages, StatusSuccess, config.Mailbox, "Moved to Trash", message.Id)
 		if config.OutputFormat != "json" {
 			fmt.Printf("Successfully moved message %s to Trash\n", message.Id)
 		}
@@ -461,7 +477,9 @@ func exportMessageToEML(ctx context.Context, svc *gmailapi.Service, config *Conf
 }
 
 // listEvents lists upcoming calendar events for the mailbox's calendar.
-func listEvents(ctx context.Context, svc *calendarapi.Service, config *Config, csv logger.Logger) error {
+func listEvents(ctx context.Context, svc *calendarapi.Service, config *Config, csv logger.Logger) (retErr error) {
+	rlog := newResultLog(csv, ActionGetEvents)
+	defer func() { rlog.Fail(retErr, config.Mailbox) }()
 	calID := calendarID(config)
 	now := time.Now().Format(time.RFC3339)
 
@@ -482,7 +500,7 @@ func listEvents(ctx context.Context, svc *calendarapi.Service, config *Config, c
 		} else {
 			fmt.Println("No upcoming events found.")
 		}
-		writeCSV(csv, []string{ActionGetEvents, StatusSuccess, config.Mailbox, "No events found (0 events)", "N/A"})
+		rlog.Write(ActionGetEvents, StatusSuccess, config.Mailbox, "No events found (0 events)", "N/A")
 		return nil
 	}
 
@@ -494,14 +512,16 @@ func listEvents(ctx context.Context, svc *calendarapi.Service, config *Config, c
 		}
 	}
 	for _, e := range res.Items {
-		writeCSV(csv, []string{ActionGetEvents, StatusSuccess, config.Mailbox, e.Summary, e.Id})
+		rlog.Write(ActionGetEvents, StatusSuccess, config.Mailbox, e.Summary, e.Id)
 	}
 	return nil
 }
 
 // getSchedule checks a recipient's availability via the Calendar freeBusy
 // query over the configured time window (default: the next 24 hours).
-func getSchedule(ctx context.Context, svc *calendarapi.Service, config *Config, csv logger.Logger) error {
+func getSchedule(ctx context.Context, svc *calendarapi.Service, config *Config, csv logger.Logger) (retErr error) {
+	rlog := newResultLog(csv, ActionGetSchedule)
+	defer func() { rlog.Fail(retErr, config.Mailbox, config.To[0]) }()
 	recipient := config.To[0]
 
 	start := time.Now().UTC()
@@ -543,12 +563,12 @@ func getSchedule(ctx context.Context, svc *calendarapi.Service, config *Config, 
 	cal, ok := res.Calendars[recipient]
 	if !ok {
 		msg := fmt.Sprintf("no free/busy data returned for %s", recipient)
-		writeCSV(csv, []string{ActionGetSchedule, StatusError, config.Mailbox, recipient, msg})
+		rlog.Write(ActionGetSchedule, StatusError, config.Mailbox, recipient, msg)
 		return fmt.Errorf("%s", msg)
 	}
 	if len(cal.Errors) > 0 {
 		msg := fmt.Sprintf("free/busy lookup failed for %s: %s", recipient, cal.Errors[0].Reason)
-		writeCSV(csv, []string{ActionGetSchedule, StatusError, config.Mailbox, recipient, msg})
+		rlog.Write(ActionGetSchedule, StatusError, config.Mailbox, recipient, msg)
 		return fmt.Errorf("%s", msg)
 	}
 
@@ -567,10 +587,10 @@ func getSchedule(ctx context.Context, svc *calendarapi.Service, config *Config, 
 	}
 
 	if len(cal.Busy) == 0 {
-		writeCSV(csv, []string{ActionGetSchedule, StatusSuccess, config.Mailbox, recipient, "Free (no busy blocks)"})
+		rlog.Write(ActionGetSchedule, StatusSuccess, config.Mailbox, recipient, "Free (no busy blocks)")
 	}
 	for _, b := range cal.Busy {
-		writeCSV(csv, []string{ActionGetSchedule, StatusSuccess, config.Mailbox, recipient, fmt.Sprintf("Busy %s — %s", b.Start, b.End)})
+		rlog.Write(ActionGetSchedule, StatusSuccess, config.Mailbox, recipient, fmt.Sprintf("Busy %s — %s", b.Start, b.End))
 	}
 	return nil
 }
@@ -579,7 +599,9 @@ func getSchedule(ctx context.Context, svc *calendarapi.Service, config *Config, 
 // the recipient's calendar. It fetches busy blocks via the Calendar freeBusy
 // API and computes free slots client-side (working hours 08:00-17:00 UTC,
 // Monday-Friday).
-func findTimeSlot(ctx context.Context, svc *calendarapi.Service, config *Config, csv logger.Logger) error {
+func findTimeSlot(ctx context.Context, svc *calendarapi.Service, config *Config, csv logger.Logger) (retErr error) {
+	rlog := newResultLog(csv, ActionFindTimeSlot)
+	defer func() { rlog.Fail(retErr, config.Mailbox, config.To[0]) }()
 	recipient := config.To[0]
 
 	windowStart := time.Now().UTC()
@@ -621,12 +643,12 @@ func findTimeSlot(ctx context.Context, svc *calendarapi.Service, config *Config,
 	cal, ok := res.Calendars[recipient]
 	if !ok {
 		msg := fmt.Sprintf("no free/busy data returned for %s", recipient)
-		writeCSV(csv, []string{ActionFindTimeSlot, StatusError, config.Mailbox, recipient, msg, ""})
+		rlog.Write(ActionFindTimeSlot, StatusError, config.Mailbox, recipient, msg, "")
 		return fmt.Errorf("%s", msg)
 	}
 	if len(cal.Errors) > 0 {
 		msg := fmt.Sprintf("free/busy lookup failed for %s: %s", recipient, cal.Errors[0].Reason)
-		writeCSV(csv, []string{ActionFindTimeSlot, StatusError, config.Mailbox, recipient, msg, ""})
+		rlog.Write(ActionFindTimeSlot, StatusError, config.Mailbox, recipient, msg, "")
 		return fmt.Errorf("%s", msg)
 	}
 
@@ -672,17 +694,19 @@ func findTimeSlot(ctx context.Context, svc *calendarapi.Service, config *Config,
 	}
 
 	if len(slots) == 0 {
-		writeCSV(csv, []string{ActionFindTimeSlot, StatusSuccess, config.Mailbox, recipient, "No free slots found", ""})
+		rlog.Write(ActionFindTimeSlot, StatusSuccess, config.Mailbox, recipient, "No free slots found", "")
 	}
 	for _, s := range slots {
-		writeCSV(csv, []string{ActionFindTimeSlot, StatusSuccess, config.Mailbox, recipient,
-			s.Start.Format(time.RFC3339), s.End.Format(time.RFC3339)})
+		rlog.Write(ActionFindTimeSlot, StatusSuccess, config.Mailbox, recipient,
+			s.Start.Format(time.RFC3339), s.End.Format(time.RFC3339))
 	}
 	return nil
 }
 
 // createInvite creates a calendar event and invites the --to attendees.
-func createInvite(ctx context.Context, svc *calendarapi.Service, config *Config, csv logger.Logger) error {
+func createInvite(ctx context.Context, svc *calendarapi.Service, config *Config, csv logger.Logger) (retErr error) {
+	rlog := newResultLog(csv, ActionSendInvite)
+	defer func() { rlog.Fail(retErr, config.Mailbox, config.Subject) }()
 	start, err := parseFlexibleTime(config.StartTime)
 	if err != nil {
 		return fmt.Errorf("invalid start time: %w", err)
@@ -726,13 +750,15 @@ func createInvite(ctx context.Context, svc *calendarapi.Service, config *Config,
 		fmt.Printf("Event ID: %s\n", eventID)
 	}
 
-	writeCSV(csv, []string{ActionSendInvite, status, config.Mailbox, config.Subject, start.Format(time.RFC3339), end.Format(time.RFC3339), eventID})
+	rlog.Write(ActionSendInvite, status, config.Mailbox, config.Subject, start.Format(time.RFC3339), end.Format(time.RFC3339), eventID)
 	return returnErr
 }
 
 // testAuth verifies impersonation and scopes with the cheapest authenticated
 // call (GetProfile).
-func testAuth(ctx context.Context, svc *gmailapi.Service, config *Config, csv logger.Logger) error {
+func testAuth(ctx context.Context, svc *gmailapi.Service, config *Config, csv logger.Logger) (retErr error) {
+	rlog := newResultLog(csv, ActionTestAuth)
+	defer func() { rlog.Fail(retErr, config.Mailbox) }()
 	var profile *gmailapi.Profile
 	err := retryGmail(ctx, config, func() error {
 		var apiErr error
@@ -746,13 +772,15 @@ func testAuth(ctx context.Context, svc *gmailapi.Service, config *Config, csv lo
 	fmt.Println("Authentication successful.")
 	fmt.Printf("Mailbox: %s\n", profile.EmailAddress)
 	fmt.Printf("Messages total: %d\n", profile.MessagesTotal)
-	writeCSV(csv, []string{ActionTestAuth, StatusSuccess, profile.EmailAddress, fmt.Sprintf("%d messages", profile.MessagesTotal)})
+	rlog.Write(ActionTestAuth, StatusSuccess, profile.EmailAddress, fmt.Sprintf("%d messages", profile.MessagesTotal))
 	return nil
 }
 
 // exportBearerToken acquires an access token from the configured credential and
 // prints it, so it can be reused elsewhere (e.g. as --bearertoken).
-func exportBearerToken(ctx context.Context, config *Config, slogger *slog.Logger, csv logger.Logger) error {
+func exportBearerToken(ctx context.Context, config *Config, slogger *slog.Logger, csv logger.Logger) (retErr error) {
+	rlog := newResultLog(csv, ActionExportBearerToken)
+	defer func() { rlog.Fail(retErr, config.Mailbox) }()
 	ts, err := newTokenSource(ctx, config, effectiveScopes(config), slogger)
 	if err != nil {
 		return err
@@ -767,7 +795,7 @@ func exportBearerToken(ctx context.Context, config *Config, slogger *slog.Logger
 	} else {
 		fmt.Println(tok.AccessToken)
 	}
-	writeCSV(csv, []string{ActionExportBearerToken, StatusSuccess, config.Mailbox, "token exported"})
+	rlog.Write(ActionExportBearerToken, StatusSuccess, config.Mailbox, "token exported")
 	return nil
 }
 
@@ -832,11 +860,4 @@ func hostFromEmail(addr string) string {
 		return addr[i+1:]
 	}
 	return "gmail.com"
-}
-
-// writeCSV writes a CSV row if the logger is non-nil.
-func writeCSV(l logger.Logger, row []string) {
-	if l != nil {
-		_ = l.WriteRow(row)
-	}
 }

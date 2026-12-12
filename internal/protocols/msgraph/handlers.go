@@ -34,7 +34,9 @@ const (
 	StatusError   = "Error"
 )
 
-func listEvents(ctx context.Context, client *msgraphsdk.GraphServiceClient, mailbox string, count int, config *Config, logger logger.Logger) error {
+func listEvents(ctx context.Context, client *msgraphsdk.GraphServiceClient, mailbox string, count int, config *Config, logger logger.Logger) (retErr error) {
+	rlog := newResultLog(logger, ActionGetEvents)
+	defer func() { rlog.Fail(retErr, mailbox) }()
 	// Configure request to get top N events
 	requestConfig := &users.ItemEventsRequestBuilderGetRequestConfiguration{
 		QueryParameters: &users.ItemEventsRequestBuilderGetQueryParameters{
@@ -94,7 +96,7 @@ func listEvents(ctx context.Context, client *msgraphsdk.GraphServiceClient, mail
 	// Always write to CSV logger regardless of output format
 	if logger != nil {
 		if eventCount == 0 {
-			_ = logger.WriteRow([]string{ActionGetEvents, StatusSuccess, mailbox, "No events found (0 events)", "N/A"})
+			rlog.Write(ActionGetEvents, StatusSuccess, mailbox, "No events found (0 events)", "N/A")
 		} else {
 			for _, event := range events {
 				subject := "N/A"
@@ -105,9 +107,9 @@ func listEvents(ctx context.Context, client *msgraphsdk.GraphServiceClient, mail
 				if event.GetId() != nil {
 					id = *event.GetId()
 				}
-				_ = logger.WriteRow([]string{ActionGetEvents, StatusSuccess, mailbox, subject, id})
+				rlog.Write(ActionGetEvents, StatusSuccess, mailbox, subject, id)
 			}
-			_ = logger.WriteRow([]string{ActionGetEvents, StatusSuccess, mailbox, fmt.Sprintf("Retrieved %d event(s)", eventCount), "SUMMARY"})
+			rlog.Write(ActionGetEvents, StatusSuccess, mailbox, fmt.Sprintf("Retrieved %d event(s)", eventCount), "SUMMARY")
 		}
 	}
 
@@ -283,7 +285,9 @@ func buildMIMERequestFromBytes(adapter abstractions.RequestAdapter, senderMailbo
 
 // SendEmail sends an email via the Microsoft Graph API.
 // Returns a non-nil error if the send fails; logging to CSV and console occurs regardless.
-func SendEmail(ctx context.Context, client *msgraphsdk.GraphServiceClient, senderMailbox string, to, cc, bcc []string, subject, textContent, htmlContent string, attachmentPaths []string, config *Config, logger logger.Logger) error {
+func SendEmail(ctx context.Context, client *msgraphsdk.GraphServiceClient, senderMailbox string, to, cc, bcc []string, subject, textContent, htmlContent string, attachmentPaths []string, config *Config, logger logger.Logger) (retErr error) {
+	rlog := newResultLog(logger, ActionSendMail)
+	defer func() { rlog.Fail(retErr, senderMailbox) }()
 	var requestBody *users.ItemSendMailPostRequestBody
 	var mimeRequest *abstractions.RequestInformation
 	var err error
@@ -380,7 +384,7 @@ func SendEmail(ctx context.Context, client *msgraphsdk.GraphServiceClient, sende
 		if config.MIMEBase64 != "" {
 			logSubject = "MIME message"
 		}
-		_ = logger.WriteRow([]string{ActionSendMail, status, senderMailbox, toStr, ccStr, bccStr, logSubject, bodyType, fmt.Sprintf("%d", attachmentCount)})
+		rlog.Write(ActionSendMail, status, senderMailbox, toStr, ccStr, bccStr, logSubject, bodyType, fmt.Sprintf("%d", attachmentCount))
 	}
 
 	return returnErr
@@ -405,7 +409,9 @@ func extractSendMailMessageID(headers http.Header) string {
 // /users/{id}/messages, which stores it in the mailbox's Drafts folder without
 // sending. Requires the Mail.ReadWrite permission (Mail.Send alone is not enough).
 // Returns a non-nil error if the request fails; logging to CSV and console occurs regardless.
-func SaveDraft(ctx context.Context, client *msgraphsdk.GraphServiceClient, senderMailbox string, to, cc, bcc []string, subject, textContent, htmlContent string, attachmentPaths []string, config *Config, logger logger.Logger) error {
+func SaveDraft(ctx context.Context, client *msgraphsdk.GraphServiceClient, senderMailbox string, to, cc, bcc []string, subject, textContent, htmlContent string, attachmentPaths []string, config *Config, logger logger.Logger) (retErr error) {
+	rlog := newResultLog(logger, ActionSaveDraft)
+	defer func() { rlog.Fail(retErr, senderMailbox) }()
 	message, err := buildMessage(to, cc, bcc, subject, textContent, htmlContent, attachmentPaths, config)
 	if err != nil {
 		return fmt.Errorf("invalid Message-ID: %w", err)
@@ -452,13 +458,14 @@ func SaveDraft(ctx context.Context, client *msgraphsdk.GraphServiceClient, sende
 		if htmlContent != "" {
 			bodyType = "HTML"
 		}
-		_ = logger.WriteRow([]string{ActionSaveDraft, status, senderMailbox, toStr, ccStr, bccStr, subject, bodyType, fmt.Sprintf("%d", attachmentCount)})
+		rlog.Write(ActionSaveDraft, status, senderMailbox, toStr, ccStr, bccStr, subject, bodyType, fmt.Sprintf("%d", attachmentCount))
 	}
 
 	return returnErr
 }
 
 func createInvite(ctx context.Context, client *msgraphsdk.GraphServiceClient, mailbox, subject, startTimeStr, endTimeStr string, config *Config, logger logger.Logger) {
+	rlog := newResultLog(logger, ActionSendInvite)
 	event := models.NewEvent()
 	event.SetSubject(&subject)
 
@@ -559,11 +566,13 @@ func createInvite(ctx context.Context, client *msgraphsdk.GraphServiceClient, ma
 
 	// Write to CSV
 	if logger != nil {
-		_ = logger.WriteRow([]string{ActionSendInvite, status, mailbox, subject, startTime.Format(time.RFC3339), endTime.Format(time.RFC3339), eventID})
+		rlog.Write(ActionSendInvite, status, mailbox, subject, startTime.Format(time.RFC3339), endTime.Format(time.RFC3339), eventID)
 	}
 }
 
-func listMailFolders(ctx context.Context, client *msgraphsdk.GraphServiceClient, mailbox string, config *Config, csvLogger logger.Logger) error {
+func listMailFolders(ctx context.Context, client *msgraphsdk.GraphServiceClient, mailbox string, config *Config, csvLogger logger.Logger) (retErr error) {
+	rlog := newResultLog(csvLogger, ActionListFolders)
+	defer func() { rlog.Fail(retErr, mailbox) }()
 	requestConfig := &users.ItemMailFoldersRequestBuilderGetRequestConfiguration{
 		QueryParameters: &users.ItemMailFoldersRequestBuilderGetQueryParameters{
 			Select: []string{"displayName", "totalItemCount", "unreadItemCount", "childFolderCount"},
@@ -618,22 +627,27 @@ func listMailFolders(ctx context.Context, client *msgraphsdk.GraphServiceClient,
 	}
 
 	if csvLogger != nil {
+		if len(folders) == 0 {
+			rlog.Write(ActionListFolders, StatusSuccess, mailbox, "No folders found", "0", "0", "0", "")
+		}
 		for _, f := range folders {
-			_ = csvLogger.WriteRow([]string{
+			rlog.Write(
 				ActionListFolders, StatusSuccess, mailbox,
 				derefOr(f.GetDisplayName(), ""),
 				fmt.Sprintf("%d", derefInt32(f.GetTotalItemCount())),
 				fmt.Sprintf("%d", derefInt32(f.GetUnreadItemCount())),
 				fmt.Sprintf("%d", derefInt32(f.GetChildFolderCount())),
 				"",
-			})
+			)
 		}
 	}
 
 	return nil
 }
 
-func listMailInFolder(ctx context.Context, client *msgraphsdk.GraphServiceClient, mailbox string, folder string, count int, config *Config, csvLogger logger.Logger) error {
+func listMailInFolder(ctx context.Context, client *msgraphsdk.GraphServiceClient, mailbox string, folder string, count int, config *Config, csvLogger logger.Logger) (retErr error) {
+	rlog := newResultLog(csvLogger, ActionListMail)
+	defer func() { rlog.Fail(retErr, mailbox, folder) }()
 	requestConfig := &users.ItemMailFoldersItemMessagesRequestBuilderGetRequestConfiguration{
 		QueryParameters: &users.ItemMailFoldersItemMessagesRequestBuilderGetQueryParameters{
 			Top:     Int32Ptr(int32(count)),
@@ -690,7 +704,7 @@ func listMailInFolder(ctx context.Context, client *msgraphsdk.GraphServiceClient
 
 	if csvLogger != nil {
 		if messageCount == 0 {
-			_ = csvLogger.WriteRow([]string{ActionListMail, StatusSuccess, mailbox, folder, "No messages found", "N/A", "N/A", "N/A", "N/A"})
+			rlog.Write(ActionListMail, StatusSuccess, mailbox, folder, "No messages found", "N/A", "N/A", "N/A", "N/A")
 		}
 		for _, msg := range messages {
 			sender := "N/A"
@@ -709,7 +723,7 @@ func listMailInFolder(ctx context.Context, client *msgraphsdk.GraphServiceClient
 				receivedDate = msg.GetReceivedDateTime().Format("2006-01-02 15:04:05")
 			}
 			internetMessageID := derefOr(msg.GetInternetMessageId(), "N/A")
-			_ = csvLogger.WriteRow([]string{ActionListMail, StatusSuccess, mailbox, folder, subject, sender, recipient, receivedDate, internetMessageID})
+			rlog.Write(ActionListMail, StatusSuccess, mailbox, folder, subject, sender, recipient, receivedDate, internetMessageID)
 		}
 	}
 
@@ -720,7 +734,9 @@ func listMailInFolder(ctx context.Context, client *msgraphsdk.GraphServiceClient
 // window (default: the next 24 hours) via the Graph getSchedule API. It honors
 // --start/--end and mirrors the EWS getschedule output: a digit-per-interval
 // availability string with a legend.
-func getSchedule(ctx context.Context, client *msgraphsdk.GraphServiceClient, mailbox string, recipient string, config *Config, logger logger.Logger) error {
+func getSchedule(ctx context.Context, client *msgraphsdk.GraphServiceClient, mailbox string, recipient string, config *Config, logger logger.Logger) (retErr error) {
+	rlog := newResultLog(logger, ActionGetSchedule)
+	defer func() { rlog.Fail(retErr, mailbox, recipient) }()
 	// Resolve the time window: now → +24h by default, overridable via --start/--end.
 	windowStart := time.Now().UTC()
 	if config.StartTime != "" {
@@ -759,7 +775,7 @@ func getSchedule(ctx context.Context, client *msgraphsdk.GraphServiceClient, mai
 		enrichedErr := enrichGraphAPIError(err, logger, "getSchedule")
 		csvRow := []string{ActionGetSchedule, fmt.Sprintf("Error: %v", enrichedErr), mailbox, recipient, windowStartStr, "N/A"}
 		if logger != nil {
-			_ = logger.WriteRow(csvRow)
+			rlog.Write(csvRow...)
 		}
 		return fmt.Errorf("error checking availability for %s: %w", recipient, enrichedErr)
 	}
@@ -771,7 +787,7 @@ func getSchedule(ctx context.Context, client *msgraphsdk.GraphServiceClient, mai
 		errMsg := "no schedule information returned"
 		csvRow := []string{ActionGetSchedule, fmt.Sprintf("Error: %s", errMsg), mailbox, recipient, windowStartStr, "N/A"}
 		if logger != nil {
-			_ = logger.WriteRow(csvRow)
+			rlog.Write(csvRow...)
 		}
 		return fmt.Errorf("no schedule information returned")
 	}
@@ -787,7 +803,7 @@ func getSchedule(ctx context.Context, client *msgraphsdk.GraphServiceClient, mai
 		errMsg := "empty availability view returned"
 		csvRow := []string{ActionGetSchedule, fmt.Sprintf("Error: %s", errMsg), mailbox, recipient, windowStartStr, "N/A"}
 		if logger != nil {
-			_ = logger.WriteRow(csvRow)
+			rlog.Write(csvRow...)
 		}
 		return fmt.Errorf("empty availability view returned")
 	}
@@ -854,7 +870,7 @@ func getSchedule(ctx context.Context, client *msgraphsdk.GraphServiceClient, mai
 	// Log to CSV
 	if logger != nil {
 		csvRow := []string{ActionGetSchedule, StatusSuccess, mailbox, recipient, windowStartStr, availabilityView}
-		_ = logger.WriteRow(csvRow)
+		rlog.Write(csvRow...)
 	}
 
 	return nil
@@ -1026,7 +1042,9 @@ func freeRangesFromView(view string, start time.Time, interval time.Duration) []
 // the recipient's calendar. It fetches the recipient's busy items via the
 // getSchedule API over the whole window and computes free slots client-side
 // (working hours 08:00-17:00 UTC, Monday-Friday).
-func findTimeSlot(ctx context.Context, client *msgraphsdk.GraphServiceClient, mailbox string, recipient string, config *Config, logger logger.Logger) error {
+func findTimeSlot(ctx context.Context, client *msgraphsdk.GraphServiceClient, mailbox string, recipient string, config *Config, logger logger.Logger) (retErr error) {
+	rlog := newResultLog(logger, ActionFindTimeSlot)
+	defer func() { rlog.Fail(retErr, mailbox, recipient) }()
 	windowStart := time.Now().UTC()
 	if config.StartTime != "" {
 		t, err := parseFlexibleTime(config.StartTime)
@@ -1083,7 +1101,7 @@ func findTimeSlot(ctx context.Context, client *msgraphsdk.GraphServiceClient, ma
 	if err != nil {
 		enrichedErr := enrichGraphAPIError(err, logger, "findTimeSlot")
 		if logger != nil {
-			_ = logger.WriteRow([]string{ActionFindTimeSlot, fmt.Sprintf("Error: %v", enrichedErr), mailbox, recipient, "", ""})
+			rlog.Write(ActionFindTimeSlot, fmt.Sprintf("Error: %v", enrichedErr), mailbox, recipient, "", "")
 		}
 		return fmt.Errorf("error fetching schedule for %s: %w", recipient, enrichedErr)
 	}
@@ -1091,7 +1109,7 @@ func findTimeSlot(ctx context.Context, client *msgraphsdk.GraphServiceClient, ma
 	if len(scheduleInfo) == 0 {
 		errMsg := "no schedule information returned"
 		if logger != nil {
-			_ = logger.WriteRow([]string{ActionFindTimeSlot, fmt.Sprintf("Error: %s", errMsg), mailbox, recipient, "", ""})
+			rlog.Write(ActionFindTimeSlot, fmt.Sprintf("Error: %s", errMsg), mailbox, recipient, "", "")
 		}
 		return fmt.Errorf("%s", errMsg)
 	}
@@ -1123,11 +1141,11 @@ func findTimeSlot(ctx context.Context, client *msgraphsdk.GraphServiceClient, ma
 
 	if logger != nil {
 		if len(slots) == 0 {
-			_ = logger.WriteRow([]string{ActionFindTimeSlot, StatusSuccess, mailbox, recipient, "No free slots found", ""})
+			rlog.Write(ActionFindTimeSlot, StatusSuccess, mailbox, recipient, "No free slots found", "")
 		}
 		for _, slot := range slots {
-			_ = logger.WriteRow([]string{ActionFindTimeSlot, StatusSuccess, mailbox, recipient,
-				slot.Start.Format(time.RFC3339), slot.End.Format(time.RFC3339)})
+			rlog.Write(ActionFindTimeSlot, StatusSuccess, mailbox, recipient,
+				slot.Start.Format(time.RFC3339), slot.End.Format(time.RFC3339))
 		}
 	}
 
@@ -1183,7 +1201,9 @@ func printTimeSlots(outputFormat, mailbox, recipient string, durationMinutes int
 }
 
 // exportInbox exports messages from the inbox to JSON files
-func exportInbox(ctx context.Context, client *msgraphsdk.GraphServiceClient, mailbox string, count int, config *Config, logger logger.Logger) error {
+func exportInbox(ctx context.Context, client *msgraphsdk.GraphServiceClient, mailbox string, count int, config *Config, logger logger.Logger) (retErr error) {
+	rlog := newResultLog(logger, ActionExportInbox)
+	defer func() { rlog.Fail(retErr, mailbox) }()
 	// Configure request to get top N messages
 	requestConfig := &users.ItemMailFoldersItemMessagesRequestBuilderGetRequestConfiguration{
 		QueryParameters: &users.ItemMailFoldersItemMessagesRequestBuilderGetQueryParameters{
@@ -1227,7 +1247,7 @@ func exportInbox(ctx context.Context, client *msgraphsdk.GraphServiceClient, mai
 			fmt.Println("No messages found.")
 		}
 		if logger != nil {
-			_ = logger.WriteRow([]string{ActionExportInbox, StatusSuccess, mailbox, "No messages found (0 messages)", "N/A"})
+			rlog.Write(ActionExportInbox, StatusSuccess, mailbox, "No messages found (0 messages)", "N/A")
 		}
 		return nil
 	}
@@ -1260,14 +1280,16 @@ func exportInbox(ctx context.Context, client *msgraphsdk.GraphServiceClient, mai
 		fmt.Printf("Successfully exported %d/%d messages.\n", successCount, messageCount)
 	}
 	if logger != nil {
-		_ = logger.WriteRow([]string{ActionExportInbox, StatusSuccess, mailbox, fmt.Sprintf("Exported %d/%d messages", successCount, messageCount), exportDir})
+		rlog.Write(ActionExportInbox, StatusSuccess, mailbox, fmt.Sprintf("Exported %d/%d messages", successCount, messageCount), exportDir)
 	}
 
 	return nil
 }
 
 // searchAndExport searches for a message by Internet Message ID and exports it
-func searchAndExport(ctx context.Context, client *msgraphsdk.GraphServiceClient, mailbox string, messageID string, config *Config, logger logger.Logger) error {
+func searchAndExport(ctx context.Context, client *msgraphsdk.GraphServiceClient, mailbox string, messageID string, config *Config, logger logger.Logger) (retErr error) {
+	rlog := newResultLog(logger, ActionSearchAndExport)
+	defer func() { rlog.Fail(retErr, mailbox, "", messageID) }()
 	// Configure request with filter
 	// Note: We search the whole mailbox (Messages endpoint), not just Inbox
 	// SECURITY: Escape single quotes for OData filter (defense-in-depth)
@@ -1313,7 +1335,7 @@ func searchAndExport(ctx context.Context, client *msgraphsdk.GraphServiceClient,
 			fmt.Printf("No message found with Internet Message ID: %s\n", messageID)
 		}
 		if logger != nil {
-			_ = logger.WriteRow([]string{ActionSearchAndExport, StatusSuccess, mailbox, "Message not found", messageID})
+			rlog.Write(ActionSearchAndExport, StatusSuccess, mailbox, "Message not found", messageID)
 		}
 		return nil
 	}
@@ -1342,7 +1364,7 @@ func searchAndExport(ctx context.Context, client *msgraphsdk.GraphServiceClient,
 			fmt.Printf("Successfully exported message: %s\n", derefOr(message.GetSubject(), "(no subject)"))
 		}
 		if logger != nil {
-			_ = logger.WriteRow([]string{ActionSearchAndExport, StatusSuccess, mailbox, "Exported successfully", derefOr(message.GetId(), "")})
+			rlog.Write(ActionSearchAndExport, StatusSuccess, mailbox, "Exported successfully", derefOr(message.GetId(), ""))
 		}
 	}
 
@@ -1353,7 +1375,9 @@ func searchAndExport(ctx context.Context, client *msgraphsdk.GraphServiceClient,
 // and/or subject pattern and exports each match as a raw .eml (RFC822) file.
 // When folder is non-empty the search is scoped to that mail folder; with no
 // other criteria the newest count messages of the folder are exported.
-func exportMessages(ctx context.Context, client *msgraphsdk.GraphServiceClient, mailbox string, messageID string, subject string, folder string, count int, config *Config, logger logger.Logger) error {
+func exportMessages(ctx context.Context, client *msgraphsdk.GraphServiceClient, mailbox string, messageID string, subject string, folder string, count int, config *Config, logger logger.Logger) (retErr error) {
+	rlog := newResultLog(logger, ActionExportMessages)
+	defer func() { rlog.Fail(retErr, mailbox, "", messageID) }()
 	messages, err := searchMessages(ctx, client, mailbox, messageID, subject, folder, count, config, logger, "exportMessages")
 	if err != nil {
 		return err
@@ -1369,7 +1393,7 @@ func exportMessages(ctx context.Context, client *msgraphsdk.GraphServiceClient, 
 			fmt.Println("No messages found matching the given criteria.")
 		}
 		if logger != nil {
-			_ = logger.WriteRow([]string{ActionExportMessages, StatusSuccess, mailbox, "No messages found (0 messages)", "", ""})
+			rlog.Write(ActionExportMessages, StatusSuccess, mailbox, "No messages found (0 messages)", "", "")
 		}
 		return nil
 	}
@@ -1396,7 +1420,7 @@ func exportMessages(ctx context.Context, client *msgraphsdk.GraphServiceClient, 
 		if err != nil {
 			log.Printf("Error exporting message ID %s: %v", messageID, err)
 			if logger != nil {
-				_ = logger.WriteRow([]string{ActionExportMessages, StatusError, mailbox, err.Error(), messageID, ""})
+				rlog.Write(ActionExportMessages, StatusError, mailbox, err.Error(), messageID, "")
 			}
 			continue
 		}
@@ -1405,7 +1429,7 @@ func exportMessages(ctx context.Context, client *msgraphsdk.GraphServiceClient, 
 			if err := deleteGraphMessage(ctx, client, mailbox, messageID, config.Permanent); err != nil {
 				log.Printf("Error deleting exported message ID %s: %v", messageID, err)
 				if logger != nil {
-					_ = logger.WriteRow([]string{ActionExportMessages, StatusError, mailbox, err.Error(), messageID, filePath})
+					rlog.Write(ActionExportMessages, StatusError, mailbox, err.Error(), messageID, filePath)
 				}
 				continue
 			}
@@ -1416,7 +1440,7 @@ func exportMessages(ctx context.Context, client *msgraphsdk.GraphServiceClient, 
 			fmt.Printf("Successfully exported message: %s -> %s\n", derefOr(message.GetSubject(), "(no subject)"), filePath)
 		}
 		if logger != nil {
-			_ = logger.WriteRow([]string{ActionExportMessages, StatusSuccess, mailbox, "Exported successfully", messageID, filePath})
+			rlog.Write(ActionExportMessages, StatusSuccess, mailbox, "Exported successfully", messageID, filePath)
 		}
 	}
 
@@ -1602,7 +1626,9 @@ type removeMessageResult struct {
 	Error   string `json:"error,omitempty"`
 }
 
-func removeMessages(ctx context.Context, client *msgraphsdk.GraphServiceClient, mailbox string, messageID string, subject string, folder string, count int, config *Config, logger logger.Logger, input io.Reader, previewWriter io.Writer, resultWriter io.Writer) error {
+func removeMessages(ctx context.Context, client *msgraphsdk.GraphServiceClient, mailbox string, messageID string, subject string, folder string, count int, config *Config, logger logger.Logger, input io.Reader, previewWriter io.Writer, resultWriter io.Writer) (retErr error) {
+	rlog := newResultLog(logger, ActionRemoveMessages)
+	defer func() { rlog.Fail(retErr, mailbox, "", messageID) }()
 	messages, err := searchMessages(ctx, client, mailbox, messageID, subject, folder, count, config, logger, "removeMessages")
 	if err != nil {
 		return err
@@ -1615,7 +1641,7 @@ func removeMessages(ctx context.Context, client *msgraphsdk.GraphServiceClient, 
 		}
 		_, _ = fmt.Fprintln(previewWriter, "No messages found matching the given criteria.")
 		if logger != nil {
-			_ = logger.WriteRow([]string{ActionRemoveMessages, StatusSuccess, mailbox, "No messages found (0 messages)", "", ""})
+			rlog.Write(ActionRemoveMessages, StatusSuccess, mailbox, "No messages found (0 messages)", "", "")
 		}
 		return nil
 	}
@@ -1652,6 +1678,9 @@ func removeMessages(ctx context.Context, client *msgraphsdk.GraphServiceClient, 
 		}
 		if !confirmed {
 			result.Status = "skipped"
+			if logger != nil {
+				rlog.Write(ActionRemoveMessages, StatusSuccess, mailbox, "Skipped (not confirmed)", id, "")
+			}
 			results = append(results, result)
 			continue
 		}
@@ -1662,7 +1691,7 @@ func removeMessages(ctx context.Context, client *msgraphsdk.GraphServiceClient, 
 			removalErrors = append(removalErrors, err)
 			results = append(results, result)
 			if logger != nil {
-				_ = logger.WriteRow([]string{ActionRemoveMessages, StatusError, mailbox, err.Error(), "", ""})
+				rlog.Write(ActionRemoveMessages, StatusError, mailbox, err.Error(), "", "")
 			}
 			continue
 		}
@@ -1673,13 +1702,13 @@ func removeMessages(ctx context.Context, client *msgraphsdk.GraphServiceClient, 
 			result.Error = err.Error()
 			removalErrors = append(removalErrors, fmt.Errorf("failed to remove message %s: %w", id, err))
 			if logger != nil {
-				_ = logger.WriteRow([]string{ActionRemoveMessages, StatusError, mailbox, err.Error(), id, ""})
+				rlog.Write(ActionRemoveMessages, StatusError, mailbox, err.Error(), id, "")
 			}
 		} else {
 			result.Status = StatusSuccess
 			removedCount++
 			if logger != nil {
-				_ = logger.WriteRow([]string{ActionRemoveMessages, StatusSuccess, mailbox, "Removed successfully", id, ""})
+				rlog.Write(ActionRemoveMessages, StatusSuccess, mailbox, "Removed successfully", id, "")
 			}
 		}
 		results = append(results, result)

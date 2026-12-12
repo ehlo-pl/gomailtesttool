@@ -23,6 +23,8 @@ gomailtest msgraph getinbox --count 10
 
 ## Actions
 
+Common actions, compared across protocols: [testconnect](../actions/testconnect.md), [testauth](../actions/testauth.md), [sendmail](../actions/sendmail.md), [draft](../actions/draft.md), [listfolders](../actions/listfolders.md), [listmail](../actions/listmail.md), [exportmessages](../actions/exportmessages.md), [deletemessages](../actions/deletemessages.md), [getevents](../actions/getevents.md), [sendinvite](../actions/sendinvite.md), [respondmeeting](../actions/respondmeeting.md), [getschedule](../actions/getschedule.md), [findtimeslot](../actions/findtimeslot.md), [exportbearertoken](../actions/exportbearertoken.md).
+
 ### getevents — Retrieve Calendar Events
 
 ```powershell
@@ -457,7 +459,7 @@ mutually exclusive):
 - **Application (app-only) mode** — the app authenticates as itself for unattended
   automation. See below.
 - **Delegated mode** — the app acts on behalf of an interactively signed-in user.
-  See [Delegated mode](#delegated-mode).
+  See [Delegated mode](#delegated-mode-deprecated).
 
 ### Application (app-only) mode
 
@@ -643,8 +645,8 @@ For `searchandexport` and `exportmessages`, a successful-but-empty result is als
 
 ## Related Documentation
 
-- [BUILD.md](../../BUILD.md) — Build instructions
-- [TROUBLESHOOTING.md](../../TROUBLESHOOTING.md) — Common issues
+- [BUILD.md](../BUILD.md) — Build instructions
+- [TROUBLESHOOTING.md](../TROUBLESHOOTING.md) — Common issues
 - [SECURITY.md](../../SECURITY.md) — Security policy
 
                           ..ooOO END OOoo..

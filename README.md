@@ -13,40 +13,44 @@ gomailtest <protocol> <action> [flags]
 | Protocol | Actions | Use case |
 |----------|---------|----------|
 | `smtp` | `testconnect`, `testauth`, `teststarttls`, `sendmail` | On-premises SMTP / Exchange relay |
-| `imap` | `testconnect`, `testauth`, `teststarttls`, `listfolders`, `listmail`, `exportmessages` | IMAP mailbox access |
-| `pop3` | `testconnect`, `testauth`, `teststarttls`, `listmail`, `exportmessages` | POP3 mailbox access |
-| `jmap` | `testconnect`, `testauth`, `sendmail`, `listfolders`, `listmail`, `exportmessages` | JMAP (RFC 8620) servers |
-| `ews` | `testconnect`, `testauth`, `sendmail`, `listfolders`, `listmail`, `exportmessages`, `getevents`, `sendinvite`, `getschedule`, `findtimeslot`, `freebusy`, `getfolder`, `autodiscover` | On-premises Exchange via EWS (Exchange 2007–2019) |
-| `msgraph` | `testconnect`, `testauth`, `sendmail`, `listfolders`, `listmail`, `exportmessages`, `getevents`, `sendinvite`, `getschedule`, `findtimeslot`, `exportbearertoken` | Exchange Online via Microsoft Graph API |
-| `gmail` | `testconnect`, `testauth`, `sendmail`, `listfolders`, `listmail`, `exportmessages`, `deletemessages`, `getevents`, `sendinvite`, `getschedule`, `findtimeslot`, `exportbearertoken` | Google Workspace / Gmail via the Gmail & Calendar APIs |
+| `imap` | `testconnect`, `testauth`, `teststarttls`, `listfolders`, `listmail`, `exportmessages`, `deletemessages` | IMAP mailbox access |
+| `pop3` | `testconnect`, `testauth`, `teststarttls`, `listmail`, `exportmessages`, `deletemessages` | POP3 mailbox access |
+| `jmap` | `testconnect`, `testauth`, `sendmail`, `listfolders`, `listmail`, `exportmessages`, `deletemessages` | JMAP (RFC 8620) servers |
+| `ews` | `testconnect`, `testauth`, `sendmail`, `draft`, `listfolders`, `listmail`, `exportmessages`, `deletemessages`, `getevents`, `sendinvite`, `respondmeeting`, `getschedule`, `findtimeslot`, `freebusy`, `getfolder`, `autodiscover` | On-premises Exchange via EWS (Exchange 2007–2019) |
+| `msgraph` | `testconnect`, `testauth`, `sendmail`, `draft`, `listfolders`, `listmail`, `exportmessages`, `removemessages`, `getevents`, `sendinvite`, `respondmeeting`, `getschedule`, `findtimeslot`, `exportbearertoken` | Exchange Online via Microsoft Graph API |
+| `gmail` | `testconnect`, `testauth`, `sendmail`, `draft`, `listfolders`, `listmail`, `exportmessages`, `deletemessages`, `getevents`, `sendinvite`, `getschedule`, `findtimeslot`, `exportbearertoken` | Google Workspace / Gmail via the Gmail & Calendar APIs |
 
 See tables below for the full action × protocol matrix, including deprecated aliases (`getinbox`, `exportinbox`, `searchandexport`, `getmailboxes`).
 
 Run `gomailtest <protocol> --help` for flags and environment variables.
-Quick reference for all CLI actions available across supported mail/calendar protocols.
+Quick reference for all CLI actions available across supported mail/calendar protocols. Actions shared by several protocols have their own page in [docs/actions/](docs/actions/README.md).
 
 | Action              | SMTP | IMAP | POP3 | JMAP | EWS | msgraph | Gmail |
 |---------------------|:----:|:----:|:----:|:----:|:---:|:-------:|:-----:|
-| `testconnect`       | ✓    | ✓    | ✓    | ✓    | ✓   | ✓       | ✓     |
-| `testauth`          | ✓    | ✓    | ✓    | ✓    | ✓   | ✓       | ✓     |
-| `teststarttls`      | ✓    | ✓    | ✓    | —    | —   | —       | —     |
-| `sendmail`          | ✓    | —    | —    | ✓    | ✓   | ✓       | ✓     |
-| `listfolders`       | —    | ✓    | —    | ✓    | ✓   | ✓       | ✓     |
-| `listmail`          | —    | ✓    | ✓    | ✓    | ✓   | ✓       | ✓     |
-| `exportmessages`    | —    | ✓    | ✓    | ✓    | ✓   | ✓       | ✓     |
-| `deletemessages`    | —    | ✓    | ✓    | —    | ✓   | ✓       | ✓     |
-| `getevents`         | —    | —    | —    | —    | ✓   | ✓       | ✓     |
-| `sendinvite`        | —    | —    | —    | —    | ✓   | ✓       | ✓     |
-| `getschedule`       | —    | —    | —    | —    | ✓   | ✓       | ✓     |
-| `findtimeslot`      | —    | —    | —    | —    | ✓   | ✓       | ✓     |
+| [`testconnect`](docs/actions/testconnect.md)       | ✓    | ✓    | ✓    | ✓    | ✓   | ✓       | ✓     |
+| [`testauth`](docs/actions/testauth.md)          | ✓    | ✓    | ✓    | ✓    | ✓   | ✓       | ✓     |
+| [`teststarttls`](docs/actions/teststarttls.md)      | ✓    | ✓    | ✓    | —    | —   | —       | —     |
+| [`sendmail`](docs/actions/sendmail.md)          | ✓    | —    | —    | ✓    | ✓   | ✓       | ✓     |
+| [`draft`](docs/actions/draft.md)             | —    | —    | —    | —    | ✓   | ✓       | ✓     |
+| [`listfolders`](docs/actions/listfolders.md)       | —    | ✓    | —    | ✓    | ✓   | ✓       | ✓     |
+| [`listmail`](docs/actions/listmail.md)          | —    | ✓    | ✓    | ✓    | ✓   | ✓       | ✓     |
+| [`exportmessages`](docs/actions/exportmessages.md)    | —    | ✓    | ✓    | ✓    | ✓   | ✓       | ✓     |
+| [`deletemessages`](docs/actions/deletemessages.md)    | —    | ✓    | ✓    | ✓    | ✓   | ✓       | ✓     |
+| [`getevents`](docs/actions/getevents.md)         | —    | —    | —    | —    | ✓   | ✓       | ✓     |
+| [`sendinvite`](docs/actions/sendinvite.md)        | —    | —    | —    | —    | ✓   | ✓       | ✓     |
+| [`respondmeeting`](docs/actions/respondmeeting.md) | —    | —    | —    | —    | ✓   | ✓       | —     |
+| [`getschedule`](docs/actions/getschedule.md)       | —    | —    | —    | —    | ✓   | ✓       | ✓     |
+| [`findtimeslot`](docs/actions/findtimeslot.md)      | —    | —    | —    | —    | ✓   | ✓       | ✓     |
 | `freebusy`          | —    | —    | —    | —    | ✓   | —       | —     |
-| `exportbearertoken` | —    | —    | —    | —    | —   | ✓       | ✓     |
+| [`exportbearertoken`](docs/actions/exportbearertoken.md) | —    | —    | —    | —    | —   | ✓       | ✓     |
 | `getfolder`         | —    | —    | —    | —    | ✓   | —       | —     |
 | `autodiscover`      | —    | —    | —    | —    | ✓   | —       | —     |
 | `getmailboxes`      | —    | —    | —    | A    | —   | —       | —     |
 | `getinbox`          | —    | —    | —    | —    | —   | D       | D     |
 | `exportinbox`       | —    | —    | —    | —    | —   | D       | —     |
 | `searchandexport`   | —    | —    | —    | —    | —   | D       | A     |
+
+On msgraph, `deletemessages` is an alias of `removemessages`.
 
 Legend: ✓ implemented · A alias of a canonical action · D deprecated (still works)
 
@@ -121,7 +125,7 @@ An EWS-only Free/Busy smoke test: queries `GetUserAvailability` for one or more 
 go build -o bin/gomailtest.exe ./cmd/gomailtest
 ```
 
-See [BUILD.md](BUILD.md) for cross-platform builds and individual binary instructions.
+See [BUILD.md](docs/BUILD.md) for cross-platform builds and individual binary instructions.
 
 ### SMTP
 
@@ -293,6 +297,7 @@ Companion applications such as `dmarcanalyzer` and `testmailflow` add workflows 
 Use [DMARCanalyzer](apps/DMARCanalyzer/README.md) as a collection/reporting example and [TestMailFlow](apps/TestMailFlow/README.md) as a scheduled-service example.
 
 ### Protocol Docs
+- [docs/actions/](docs/actions/README.md) — common actions compared across protocols
 - [docs/protocols/smtp.md](docs/protocols/smtp.md) — SMTP tool
 - [docs/protocols/imap.md](docs/protocols/imap.md) — IMAP tool
 - [docs/protocols/pop3.md](docs/protocols/pop3.md) — POP3 tool
@@ -308,11 +313,11 @@ Use [DMARCanalyzer](apps/DMARCanalyzer/README.md) as a collection/reporting exam
 
 ### General Docs
 - [docs/config-file.md](docs/config-file.md) — `--config` YAML config file (defaults for any protocol/action)
-- [BUILD.md](BUILD.md) — Build instructions
+- [BUILD.md](docs/BUILD.md) — Build instructions
 - [docs/protocols/msgraph.md](docs/protocols/msgraph.md) — Microsoft Graph examples, CSV schemas, and tips
-- [TROUBLESHOOTING.md](TROUBLESHOOTING.md) — Common errors and solutions
+- [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) — Common errors and solutions
 - [SECURITY.md](SECURITY.md) — Security policy and threat model
-- [RELEASE.md](RELEASE.md) — Release process and versioning policy
+- [RELEASE.md](docs/RELEASE.md) — Release process and versioning policy
 
 ## Security
 

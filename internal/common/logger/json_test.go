@@ -310,8 +310,12 @@ func TestJSONLogger_ShouldWriteHeader(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ShouldWriteHeader() error = %v", err)
 		}
-		if shouldWrite {
-			t.Error("ShouldWriteHeader() should return false for existing file with data")
+		if !shouldWrite {
+			t.Error("ShouldWriteHeader() should return true until the columns are set")
+		}
+		_ = logger2.WriteHeader([]string{"ID"})
+		if shouldWrite, _ := logger2.ShouldWriteHeader(); shouldWrite {
+			t.Error("ShouldWriteHeader() should return false once the columns are set")
 		}
 	})
 }

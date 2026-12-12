@@ -37,6 +37,8 @@ gomailtest ews freebusy --host mail.example.com \
 
 ## Actions
 
+Common actions, compared across protocols: [testconnect](../actions/testconnect.md), [testauth](../actions/testauth.md), [sendmail](../actions/sendmail.md), [draft](../actions/draft.md), [listfolders](../actions/listfolders.md), [listmail](../actions/listmail.md), [exportmessages](../actions/exportmessages.md), [deletemessages](../actions/deletemessages.md), [getevents](../actions/getevents.md), [sendinvite](../actions/sendinvite.md), [respondmeeting](../actions/respondmeeting.md), [getschedule](../actions/getschedule.md), [findtimeslot](../actions/findtimeslot.md).
+
 ### testconnect — HTTP/TLS Connectivity
 
 Probes the EWS endpoint over HTTPS. No credentials are required — an HTTP 401 Unauthorized response confirms the server is alive and EWS is enabled. Reports TLS version, cipher suite, and certificate details.
@@ -537,7 +539,7 @@ _ewstool_autodiscover_20260427.csv
 
 - [README.md](../../README.md) — Project overview
 - [docs/protocols/msgraph.md](msgraph.md) — Microsoft Graph (Exchange Online)
-- [INTEGRATION_TESTS.md](../../INTEGRATION_TESTS.md) — Integration test guide
-- [UNIT_TESTS.md](../../UNIT_TESTS.md) — Unit test documentation
+- [INTEGRATION_TESTS.md](../INTEGRATION_TESTS.md) — Integration test guide
+- [UNIT_TESTS.md](../UNIT_TESTS.md) — Unit test documentation
 
                           ..ooOO END OOoo..

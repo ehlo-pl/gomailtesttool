@@ -145,13 +145,9 @@ func (l *JSONLogger) Close() error {
 	return nil
 }
 
-// ShouldWriteHeader checks if the JSON file is new (empty) and needs a header.
-// For JSON logs, this always returns true since we need to set column names.
-// However, JSONL format doesn't actually write a header row.
+// ShouldWriteHeader reports whether the column names are still unset. JSONL has
+// no header row, so every logger needs WriteHeader before its first row, also
+// when it appends to an existing file.
 func (l *JSONLogger) ShouldWriteHeader() (bool, error) {
-	fileInfo, err := l.file.Stat()
-	if err != nil {
-		return false, fmt.Errorf("could not stat JSON file: %w", err)
-	}
-	return fileInfo.Size() == 0, nil
+	return l.columns == nil, nil
 }

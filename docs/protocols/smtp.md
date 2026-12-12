@@ -24,6 +24,8 @@ gomailtest smtp sendmail --host smtp.example.com --port 587 \
 
 ## Actions
 
+Common actions, compared across protocols: [testconnect](../actions/testconnect.md), [testauth](../actions/testauth.md), [teststarttls](../actions/teststarttls.md), [sendmail](../actions/sendmail.md).
+
 ### testconnect — Basic Connectivity
 
 Tests TCP connection and SMTP capabilities, including Exchange server detection.
@@ -286,8 +288,8 @@ View captured emails at [http://localhost:8025](http://localhost:8025).
 
 ## Related Documentation
 
-- [BUILD.md](../../BUILD.md) — Build instructions
+- [BUILD.md](../BUILD.md) — Build instructions
 - [SECURITY.md](../../SECURITY.md) — Security policy
-- [TROUBLESHOOTING.md](../../TROUBLESHOOTING.md) — Common issues
+- [TROUBLESHOOTING.md](../TROUBLESHOOTING.md) — Common issues
 
                           ..ooOO END OOoo..

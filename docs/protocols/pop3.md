@@ -19,6 +19,8 @@ gomailtest pop3 listmail --host pop.example.com --port 995 --pop3s \
 
 ## Actions
 
+Common actions, compared across protocols: [testconnect](../actions/testconnect.md), [testauth](../actions/testauth.md), [teststarttls](../actions/teststarttls.md), [listmail](../actions/listmail.md), [exportmessages](../actions/exportmessages.md), [deletemessages](../actions/deletemessages.md).
+
 ### testconnect — Basic Connectivity
 
 Tests TCP connection, reads server greeting, and retrieves POP3 capabilities via CAPA.
@@ -196,7 +198,7 @@ Operations are logged to `%TEMP%\_pop3tool_{action}_{date}.csv`.
 
 ## Related Documentation
 
-- [BUILD.md](../../BUILD.md) — Build instructions
+- [BUILD.md](../BUILD.md) — Build instructions
 - [docs/protocols/imap.md](imap.md) — IMAP tool
 - [docs/protocols/smtp.md](smtp.md) — SMTP tool
 - [SECURITY.md](../../SECURITY.md) — Security policy
