@@ -315,7 +315,7 @@ Use [DMARCanalyzer](apps/DMARCanalyzer/README.md) as a collection/reporting exam
 - [docs/config-file.md](docs/config-file.md) — `--config` YAML config file (defaults for any protocol/action)
 - [BUILD.md](docs/BUILD.md) — Build instructions
 - [docs/protocols/msgraph.md](docs/protocols/msgraph.md) — Microsoft Graph examples, CSV schemas, and tips
-- [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) — Common errors and solutions
+- [docs/TROUBLESHOOTING.md](TROUBLESHOOTING.md) — Common errors and solutions
 - [SECURITY.md](SECURITY.md) — Security policy and threat model
 - [RELEASE.md](docs/RELEASE.md) — Release process and versioning policy
 
