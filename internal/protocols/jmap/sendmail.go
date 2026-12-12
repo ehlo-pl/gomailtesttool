@@ -166,6 +166,12 @@ func sendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 	envelopeRcpts = append(envelopeRcpts, ccAddrs...)
 	envelopeRcpts = append(envelopeRcpts, bccAddrs...)
 
+	customHeaders, err := email.ParseHeaders(config.Headers)
+	if err != nil {
+		writeRow("FAILURE", err.Error())
+		return err
+	}
+
 	bodyValues := map[string]protocol.EmailBodyValue{
 		"textPart": {Value: config.Body, Charset: "utf-8"},
 	}
@@ -207,6 +213,7 @@ func sendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 			Attachments: regularAtts,
 			Inline:      inlineAtts,
 			MessageID:   messageID,
+			Headers:     customHeaders,
 		})
 		if buildErr != nil {
 			writeRow("FAILURE", buildErr.Error())
@@ -259,6 +266,7 @@ func sendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 		TextBody:    textBody,
 		HTMLBody:    htmlBody,
 		Attachments: jmapAttachments,
+		Headers:     customHeaders,
 	}
 
 	logger.LogDebug(slogLogger, "Sending mail",

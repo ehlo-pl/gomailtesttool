@@ -24,6 +24,8 @@ gomailtest smtp sendmail --host smtp.example.com --port 587 \
 
 ## Actions
 
+Common actions, compared across protocols: [testconnect](../actions/testconnect.md), [testauth](../actions/testauth.md), [teststarttls](../actions/teststarttls.md), [sendmail](../actions/sendmail.md).
+
 ### testconnect — Basic Connectivity
 
 Tests TCP connection and SMTP capabilities, including Exchange server detection.
@@ -223,7 +225,7 @@ vars). `teststarttls` requires either STARTTLS or `--smtps` to test, so
 | `--subject` | Email subject | `SMTPSUBJECT` |
 | `--body` | Email body text | `SMTPBODY` |
 | `--bodyhtml` | HTML body content; combine with `--body` for `multipart/alternative` | `SMTPBODYHTML` |
-| `--body-source` | Body used when no `--body`, `--bodyhtml` or `--template` is given (by flag, env var or config file): `static` (default) keeps the built-in placeholder text; `wikipedia` fetches a random featured article from en.wikipedia.org (see the README section "sendmail default body"), skipping articles already in this action's default log, and, unless `--subject` is given, sets the subject to `Wikipedia: <title>`; `rfc` does the same with a random RFC from the IETF archive at rfc-editor.org, with subject `RFC <number>: <title>`; `poetry` does the same with a random public domain poem from poetrydb.org, with subject `Poem: <title> by <author>` (sendmail) | `SMTPBODYSOURCE` |
+| `--body-source` | Body used when no `--body`, `--bodyhtml` or `--template` is given (by flag, env var or config file): `static` (default) sends one of 20 built-in sample texts, picked at random, with the placeholder text as the last line, adds `X-Testing`, language and encoding headers, and, unless `--subject` is given, takes the subject from the sample; `wikipedia` fetches a random featured article from en.wikipedia.org (see the README section "sendmail default body"), skipping articles already in this action's default log, and, unless `--subject` is given, sets the subject to `Wikipedia: <title>`; `rfc` does the same with a random RFC from the IETF archive at rfc-editor.org, with subject `RFC <number>: <title>`; `poetry` does the same with a random public domain poem from poetrydb.org, with subject `Poem: <title> by <author>` (sendmail) | `SMTPBODYSOURCE` |
 | `--body-categories` | Comma-separated Wikipedia categories for `--body-source wikipedia` (`Category:` prefix optional); empty uses the built-in list of FA-Class technology and science categories (sendmail) | `SMTPBODYCATEGORIES` |
 | `--messageid` | Complete Message-ID value to use | `SMTPMESSAGEID` |
 | `--messageidsuffix` | Domain suffix for the generated Message-ID | `SMTPMESSAGEIDSUFFIX` |
@@ -286,8 +288,8 @@ View captured emails at [http://localhost:8025](http://localhost:8025).
 
 ## Related Documentation
 
-- [BUILD.md](../../BUILD.md) — Build instructions
+- [BUILD.md](../BUILD.md) — Build instructions
 - [SECURITY.md](../../SECURITY.md) — Security policy
-- [TROUBLESHOOTING.md](../../TROUBLESHOOTING.md) — Common issues
+- [TROUBLESHOOTING.md](../TROUBLESHOOTING.md) — Common issues
 
                           ..ooOO END OOoo..

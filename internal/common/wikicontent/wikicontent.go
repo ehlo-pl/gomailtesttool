@@ -37,7 +37,8 @@ const (
 	// BodySourcePoetry fills a message without any body with a random public
 	// domain poem from PoetryDB (opt-in with --body-source poetry).
 	BodySourcePoetry = "poetry"
-	// BodySourceStatic keeps the built-in one-line placeholder body (the default).
+	// BodySourceStatic puts one of the built-in sample texts, picked at random,
+	// above the placeholder body (the default). It needs no network.
 	BodySourceStatic = "static"
 )
 
@@ -145,9 +146,13 @@ type Message struct {
 	Subject  *string
 	Body     *string
 	BodyHTML *string
+	// Headers receives "Name: Value" entries; only BodySourceStatic adds any.
+	Headers *[]string
 }
 
-// Fill replaces the message body with a random article when source is
+// Fill puts a random built-in sample above the message body when source is
+// BodySourceStatic (subject taken from the sample, headers added). It replaces the body with a
+// random article when source is
 // BodySourceWikipedia, or with a random RFC when it is BodySourceRFC (subject
 // "RFC <number>: <title>", logged RFC numbers are skipped), or with a random
 // poem when it is BodySourcePoetry (subject "Poem: <title> by <author>"). Articles already named in the action's default log
@@ -158,6 +163,10 @@ type Message struct {
 // leave the message unchanged.
 func Fill(ctx context.Context, f *Fetcher, source string, msg Message, defaultSubject string, history History, slogLogger *slog.Logger) {
 	switch source {
+	case BodySourceStatic:
+		sample := fillStatic(msg, defaultSubject)
+		logger.LogInfo(slogLogger, "Using built-in sample as message body", "sample", sample)
+		return
 	case BodySourceWikipedia, BodySourceRFC, BodySourcePoetry:
 	default:
 		return

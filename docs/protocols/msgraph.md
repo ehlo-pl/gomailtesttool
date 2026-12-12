@@ -23,6 +23,8 @@ gomailtest msgraph getinbox --count 10
 
 ## Actions
 
+Common actions, compared across protocols: [testconnect](../actions/testconnect.md), [testauth](../actions/testauth.md), [sendmail](../actions/sendmail.md), [draft](../actions/draft.md), [listfolders](../actions/listfolders.md), [listmail](../actions/listmail.md), [exportmessages](../actions/exportmessages.md), [deletemessages](../actions/deletemessages.md), [getevents](../actions/getevents.md), [sendinvite](../actions/sendinvite.md), [respondmeeting](../actions/respondmeeting.md), [getschedule](../actions/getschedule.md), [findtimeslot](../actions/findtimeslot.md), [exportbearertoken](../actions/exportbearertoken.md).
+
 ### getevents — Retrieve Calendar Events
 
 ```powershell
@@ -410,7 +412,7 @@ gomailtest msgraph testauth --tenantid "..." --clientid "..." --secret "..." --o
 | `--bcc` | Comma-separated BCC recipients | `MSGRAPHBCC` |
 | `--subject` | Email subject | `MSGRAPHSUBJECT` |
 | `--body` | Email body text | `MSGRAPHBODY` |
-| `--body-source` | Body used when no `--body`, `--bodyhtml` or `--template` is given (by flag, env var or config file): `static` (default) keeps the built-in placeholder text; `wikipedia` fetches a random featured article from en.wikipedia.org (see the README section "sendmail default body"), skipping articles already in this action's default log, and, unless `--subject` is given, sets the subject to `Wikipedia: <title>`; `rfc` does the same with a random RFC from the IETF archive at rfc-editor.org, with subject `RFC <number>: <title>`; `poetry` does the same with a random public domain poem from poetrydb.org, with subject `Poem: <title> by <author>` (sendmail) | `MSGRAPHBODYSOURCE` |
+| `--body-source` | Body used when no `--body`, `--bodyhtml` or `--template` is given (by flag, env var or config file): `static` (default) sends one of 20 built-in sample texts, picked at random, with the placeholder text as the last line, adds `X-Testing`, language and encoding headers, and, unless `--subject` is given, takes the subject from the sample; `wikipedia` fetches a random featured article from en.wikipedia.org (see the README section "sendmail default body"), skipping articles already in this action's default log, and, unless `--subject` is given, sets the subject to `Wikipedia: <title>`; `rfc` does the same with a random RFC from the IETF archive at rfc-editor.org, with subject `RFC <number>: <title>`; `poetry` does the same with a random public domain poem from poetrydb.org, with subject `Poem: <title> by <author>` (sendmail) | `MSGRAPHBODYSOURCE` |
 | `--body-categories` | Comma-separated Wikipedia categories for `--body-source wikipedia` (`Category:` prefix optional); empty uses the built-in list of FA-Class technology and science categories (sendmail) | `MSGRAPHBODYCATEGORIES` |
 | `--bodyHTML` | Email body HTML | `MSGRAPHBODYHTML` |
 | `--template` | Message template file with Go `text/template` variables: `.eml` fields are mapped to the Graph API, any other extension is used as the HTML body; mutually exclusive with `--body`/`--bodyHTML` | `MSGRAPHTEMPLATE` |
@@ -457,7 +459,7 @@ mutually exclusive):
 - **Application (app-only) mode** — the app authenticates as itself for unattended
   automation. See below.
 - **Delegated mode** — the app acts on behalf of an interactively signed-in user.
-  See [Delegated mode](#delegated-mode).
+  See [Delegated mode](#delegated-mode-deprecated).
 
 ### Application (app-only) mode
 
@@ -643,8 +645,8 @@ For `searchandexport` and `exportmessages`, a successful-but-empty result is als
 
 ## Related Documentation
 
-- [BUILD.md](../../BUILD.md) — Build instructions
-- [TROUBLESHOOTING.md](../../TROUBLESHOOTING.md) — Common issues
+- [BUILD.md](../BUILD.md) — Build instructions
+- [TROUBLESHOOTING.md](../TROUBLESHOOTING.md) — Common issues
 - [SECURITY.md](../../SECURITY.md) — Security policy
 
                           ..ooOO END OOoo..

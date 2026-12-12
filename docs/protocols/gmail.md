@@ -81,6 +81,8 @@ exchange with `unauthorized_client`.
 
 ## Actions
 
+Common actions, compared across protocols: [testconnect](../actions/testconnect.md), [testauth](../actions/testauth.md), [sendmail](../actions/sendmail.md), [draft](../actions/draft.md), [listfolders](../actions/listfolders.md), [listmail](../actions/listmail.md), [exportmessages](../actions/exportmessages.md), [deletemessages](../actions/deletemessages.md), [getevents](../actions/getevents.md), [sendinvite](../actions/sendinvite.md), [getschedule](../actions/getschedule.md), [findtimeslot](../actions/findtimeslot.md), [exportbearertoken](../actions/exportbearertoken.md).
+
 ### testauth — Verify authentication and impersonation
 ```powershell
 gomailtest gmail testauth --credentials sa.json --mailbox user@corp.com

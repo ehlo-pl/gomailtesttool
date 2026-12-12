@@ -377,6 +377,6 @@ For Claude Code you can register the same command with `claude mcp add gomailtes
 - [docs/protocols/smtp.md](smtp.md) — SMTP CLI usage and flags
 - [docs/protocols/msgraph.md](msgraph.md) — Microsoft Graph CLI usage and flags
 - [SECURITY.md](../../SECURITY.md) — Security policy
-- [BUILD.md](../../BUILD.md) — Build instructions
+- [BUILD.md](../BUILD.md) — Build instructions
 
                           ..ooOO END OOoo..

@@ -37,6 +37,8 @@ gomailtest ews freebusy --host mail.example.com \
 
 ## Actions
 
+Common actions, compared across protocols: [testconnect](../actions/testconnect.md), [testauth](../actions/testauth.md), [sendmail](../actions/sendmail.md), [draft](../actions/draft.md), [listfolders](../actions/listfolders.md), [listmail](../actions/listmail.md), [exportmessages](../actions/exportmessages.md), [deletemessages](../actions/deletemessages.md), [getevents](../actions/getevents.md), [sendinvite](../actions/sendinvite.md), [respondmeeting](../actions/respondmeeting.md), [getschedule](../actions/getschedule.md), [findtimeslot](../actions/findtimeslot.md).
+
 ### testconnect — HTTP/TLS Connectivity
 
 Probes the EWS endpoint over HTTPS. No credentials are required — an HTTP 401 Unauthorized response confirms the server is alive and EWS is enabled. Reports TLS version, cipher suite, and certificate details.
@@ -421,7 +423,7 @@ gomailtest ews exportmessages --host mail.example.com --username "CORP\user" \
 | `--subject` | `Automated Tool Notification` (empty for exportmessages) | Email subject (sendmail); subject substring to search for (exportmessages) |
 | `--body` | test message | Email body text (sendmail) |
 | `--bodyhtml` | | HTML body content, overrides `--body` (sendmail) |
-| `--body-source` | `static` | Body used when no `--body`, `--bodyhtml` or `--template` is given (by flag, env var or config file): `static` (default) keeps the built-in placeholder text; `wikipedia` fetches a random featured article from en.wikipedia.org (see the README section "sendmail default body"), skipping articles already in this action's default log, and, unless `--subject` is given, sets the subject to `Wikipedia: <title>`; `rfc` does the same with a random RFC from the IETF archive at rfc-editor.org, with subject `RFC <number>: <title>`; `poetry` does the same with a random public domain poem from poetrydb.org, with subject `Poem: <title> by <author>` (sendmail) |
+| `--body-source` | `static` | Body used when no `--body`, `--bodyhtml` or `--template` is given (by flag, env var or config file): `static` (default) sends one of 20 built-in sample texts, picked at random, with the placeholder text as the last line, adds `X-Testing`, language and encoding headers, and, unless `--subject` is given, takes the subject from the sample; `wikipedia` fetches a random featured article from en.wikipedia.org (see the README section "sendmail default body"), skipping articles already in this action's default log, and, unless `--subject` is given, sets the subject to `Wikipedia: <title>`; `rfc` does the same with a random RFC from the IETF archive at rfc-editor.org, with subject `RFC <number>: <title>`; `poetry` does the same with a random public domain poem from poetrydb.org, with subject `Poem: <title> by <author>` (sendmail) |
 | `--body-categories` | | Comma-separated Wikipedia categories for `--body-source wikipedia` (`Category:` prefix optional); empty uses the built-in list of FA-Class technology and science categories (sendmail) |
 | `--messageid` | | Complete value for the `X-Message-ID` custom header (sendmail/draft) |
 | `--messageidsuffix` | | Domain suffix for the generated `X-Message-ID` (sendmail/draft) |
@@ -537,7 +539,7 @@ _ewstool_autodiscover_20260427.csv
 
 - [README.md](../../README.md) — Project overview
 - [docs/protocols/msgraph.md](msgraph.md) — Microsoft Graph (Exchange Online)
-- [INTEGRATION_TESTS.md](../../INTEGRATION_TESTS.md) — Integration test guide
-- [UNIT_TESTS.md](../../UNIT_TESTS.md) — Unit test documentation
+- [INTEGRATION_TESTS.md](../INTEGRATION_TESTS.md) — Integration test guide
+- [UNIT_TESTS.md](../UNIT_TESTS.md) — Unit test documentation
 
                           ..ooOO END OOoo..

@@ -44,12 +44,12 @@ func TestCreateItemSOAPDispositions(t *testing.T) {
 }
 
 func TestBuildMessageIDHeaderXML(t *testing.T) {
-	got := buildMessageIDHeaderXML("custom@example.com")
+	got := buildHeadersXML("custom@example.com", nil)
 	if !strings.Contains(got, `HeaderName="X-Message-ID"`) ||
 		!strings.Contains(got, "&lt;custom@example.com&gt;") {
-		t.Fatalf("buildMessageIDHeaderXML() = %q, want escaped X-Message-ID header", got)
+		t.Fatalf("buildHeadersXML() = %q, want escaped X-Message-ID header", got)
 	}
-	if got := buildMessageIDHeaderXML(""); got != "" {
-		t.Fatalf("buildMessageIDHeaderXML(empty) = %q, want empty", got)
+	if got := buildHeadersXML("", nil); got != "" {
+		t.Fatalf("buildHeadersXML(empty) = %q, want empty", got)
 	}
 }

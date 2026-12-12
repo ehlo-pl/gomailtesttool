@@ -43,6 +43,7 @@ type Config struct {
 	BodySource            string   // Body used when none is given: "wikipedia" (random article), "rfc", "poetry" or "static"
 	BodyCategories        []string // Wikipedia categories for the "wikipedia" body source; empty means the defaults
 	BodyHTML              string
+	Headers               []string // "Name: Value" headers added by the "static" body source (no flag)
 	Template              string   // Path to a message template: .eml (fields mapped to EWS CreateItem) or HTML body file
 	TemplateVars          []string // Template variables in "key=value" form, referenced as {{.key}}
 	AttachmentFiles       []string // File paths to attach

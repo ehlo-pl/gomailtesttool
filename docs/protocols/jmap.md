@@ -25,6 +25,8 @@ gomailtest jmap getmailboxes --host jmap.fastmail.com \
 
 ## Actions
 
+Common actions, compared across protocols: [testconnect](../actions/testconnect.md), [testauth](../actions/testauth.md), [sendmail](../actions/sendmail.md), [listfolders](../actions/listfolders.md), [listmail](../actions/listmail.md), [exportmessages](../actions/exportmessages.md), [deletemessages](../actions/deletemessages.md).
+
 ### testconnect — Server Connectivity
 
 Connects to the JMAP server via HTTPS and discovers the JMAP session from `/.well-known/jmap`.
@@ -177,7 +179,7 @@ gomailtest jmap exportmessages --host jmap.fastmail.com \
 | `--subject` | Email subject (sendmail); subject substring to search for (exportmessages) | `JMAPSUBJECT` | Automated Tool Notification (empty for exportmessages) |
 | `--body` | Email body text (sendmail) | `JMAPBODY` | test message |
 | `--bodyhtml` | HTML body content (sendmail) | `JMAPBODYHTML` | — |
-| `--body-source` | Body used when no `--body`, `--bodyhtml` or `--template` is given (by flag, env var or config file): `static` (default) keeps the built-in placeholder text; `wikipedia` fetches a random featured article from en.wikipedia.org (see the README section "sendmail default body"), skipping articles already in this action's default log, and, unless `--subject` is given, sets the subject to `Wikipedia: <title>`; `rfc` does the same with a random RFC from the IETF archive at rfc-editor.org, with subject `RFC <number>: <title>`; `poetry` does the same with a random public domain poem from poetrydb.org, with subject `Poem: <title> by <author>` (sendmail) | `JMAPBODYSOURCE` | `static` |
+| `--body-source` | Body used when no `--body`, `--bodyhtml` or `--template` is given (by flag, env var or config file): `static` (default) sends one of 20 built-in sample texts, picked at random, with the placeholder text as the last line, adds `X-Testing`, language and encoding headers, and, unless `--subject` is given, takes the subject from the sample; `wikipedia` fetches a random featured article from en.wikipedia.org (see the README section "sendmail default body"), skipping articles already in this action's default log, and, unless `--subject` is given, sets the subject to `Wikipedia: <title>`; `rfc` does the same with a random RFC from the IETF archive at rfc-editor.org, with subject `RFC <number>: <title>`; `poetry` does the same with a random public domain poem from poetrydb.org, with subject `Poem: <title> by <author>` (sendmail) | `JMAPBODYSOURCE` | `static` |
 | `--body-categories` | Comma-separated Wikipedia categories for `--body-source wikipedia` (`Category:` prefix optional); empty uses the built-in list of FA-Class technology and science categories (sendmail) | `JMAPBODYCATEGORIES` | built-in list |
 | `--template` | Message template file with Go `text/template` variables: `.eml` fields are mapped to `Email/set`, any other extension is used as the HTML body (sendmail) | `JMAPTEMPLATE` | — |
 | `--template-vars` | Template variable in `key=value` form, referenced as `{{.key}}` (repeatable, sendmail) | `JMAPTEMPLATEVARS` | — |
@@ -236,7 +238,7 @@ Operations are logged to `%TEMP%\_jmaptool_{action}_{date}.csv`.
 
 ## Related Documentation
 
-- [BUILD.md](../../BUILD.md) — Build instructions
+- [BUILD.md](../BUILD.md) — Build instructions
 - [docs/protocols/imap.md](imap.md) — IMAP tool
 - [SECURITY.md](../../SECURITY.md) — Security policy
 

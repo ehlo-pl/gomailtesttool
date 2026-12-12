@@ -13,40 +13,44 @@ gomailtest <protocol> <action> [flags]
 | Protocol | Actions | Use case |
 |----------|---------|----------|
 | `smtp` | `testconnect`, `testauth`, `teststarttls`, `sendmail` | On-premises SMTP / Exchange relay |
-| `imap` | `testconnect`, `testauth`, `teststarttls`, `listfolders`, `listmail`, `exportmessages` | IMAP mailbox access |
-| `pop3` | `testconnect`, `testauth`, `teststarttls`, `listmail`, `exportmessages` | POP3 mailbox access |
-| `jmap` | `testconnect`, `testauth`, `sendmail`, `listfolders`, `listmail`, `exportmessages` | JMAP (RFC 8620) servers |
-| `ews` | `testconnect`, `testauth`, `sendmail`, `listfolders`, `listmail`, `exportmessages`, `getevents`, `sendinvite`, `getschedule`, `findtimeslot`, `freebusy`, `getfolder`, `autodiscover` | On-premises Exchange via EWS (Exchange 2007–2019) |
-| `msgraph` | `testconnect`, `testauth`, `sendmail`, `listfolders`, `listmail`, `exportmessages`, `getevents`, `sendinvite`, `getschedule`, `findtimeslot`, `exportbearertoken` | Exchange Online via Microsoft Graph API |
-| `gmail` | `testconnect`, `testauth`, `sendmail`, `listfolders`, `listmail`, `exportmessages`, `deletemessages`, `getevents`, `sendinvite`, `getschedule`, `findtimeslot`, `exportbearertoken` | Google Workspace / Gmail via the Gmail & Calendar APIs |
+| `imap` | `testconnect`, `testauth`, `teststarttls`, `listfolders`, `listmail`, `exportmessages`, `deletemessages` | IMAP mailbox access |
+| `pop3` | `testconnect`, `testauth`, `teststarttls`, `listmail`, `exportmessages`, `deletemessages` | POP3 mailbox access |
+| `jmap` | `testconnect`, `testauth`, `sendmail`, `listfolders`, `listmail`, `exportmessages`, `deletemessages` | JMAP (RFC 8620) servers |
+| `ews` | `testconnect`, `testauth`, `sendmail`, `draft`, `listfolders`, `listmail`, `exportmessages`, `deletemessages`, `getevents`, `sendinvite`, `respondmeeting`, `getschedule`, `findtimeslot`, `freebusy`, `getfolder`, `autodiscover` | On-premises Exchange via EWS (Exchange 2007–2019) |
+| `msgraph` | `testconnect`, `testauth`, `sendmail`, `draft`, `listfolders`, `listmail`, `exportmessages`, `removemessages`, `getevents`, `sendinvite`, `respondmeeting`, `getschedule`, `findtimeslot`, `exportbearertoken` | Exchange Online via Microsoft Graph API |
+| `gmail` | `testconnect`, `testauth`, `sendmail`, `draft`, `listfolders`, `listmail`, `exportmessages`, `deletemessages`, `getevents`, `sendinvite`, `getschedule`, `findtimeslot`, `exportbearertoken` | Google Workspace / Gmail via the Gmail & Calendar APIs |
 
 See tables below for the full action × protocol matrix, including deprecated aliases (`getinbox`, `exportinbox`, `searchandexport`, `getmailboxes`).
 
 Run `gomailtest <protocol> --help` for flags and environment variables.
-Quick reference for all CLI actions available across supported mail/calendar protocols.
+Quick reference for all CLI actions available across supported mail/calendar protocols. Actions shared by several protocols have their own page in [docs/actions/](docs/actions/README.md).
 
 | Action              | SMTP | IMAP | POP3 | JMAP | EWS | msgraph | Gmail |
 |---------------------|:----:|:----:|:----:|:----:|:---:|:-------:|:-----:|
-| `testconnect`       | ✓    | ✓    | ✓    | ✓    | ✓   | ✓       | ✓     |
-| `testauth`          | ✓    | ✓    | ✓    | ✓    | ✓   | ✓       | ✓     |
-| `teststarttls`      | ✓    | ✓    | ✓    | —    | —   | —       | —     |
-| `sendmail`          | ✓    | —    | —    | ✓    | ✓   | ✓       | ✓     |
-| `listfolders`       | —    | ✓    | —    | ✓    | ✓   | ✓       | ✓     |
-| `listmail`          | —    | ✓    | ✓    | ✓    | ✓   | ✓       | ✓     |
-| `exportmessages`    | —    | ✓    | ✓    | ✓    | ✓   | ✓       | ✓     |
-| `deletemessages`    | —    | ✓    | ✓    | —    | ✓   | ✓       | ✓     |
-| `getevents`         | —    | —    | —    | —    | ✓   | ✓       | ✓     |
-| `sendinvite`        | —    | —    | —    | —    | ✓   | ✓       | ✓     |
-| `getschedule`       | —    | —    | —    | —    | ✓   | ✓       | ✓     |
-| `findtimeslot`      | —    | —    | —    | —    | ✓   | ✓       | ✓     |
+| [`testconnect`](docs/actions/testconnect.md)       | ✓    | ✓    | ✓    | ✓    | ✓   | ✓       | ✓     |
+| [`testauth`](docs/actions/testauth.md)          | ✓    | ✓    | ✓    | ✓    | ✓   | ✓       | ✓     |
+| [`teststarttls`](docs/actions/teststarttls.md)      | ✓    | ✓    | ✓    | —    | —   | —       | —     |
+| [`sendmail`](docs/actions/sendmail.md)          | ✓    | —    | —    | ✓    | ✓   | ✓       | ✓     |
+| [`draft`](docs/actions/draft.md)             | —    | —    | —    | —    | ✓   | ✓       | ✓     |
+| [`listfolders`](docs/actions/listfolders.md)       | —    | ✓    | —    | ✓    | ✓   | ✓       | ✓     |
+| [`listmail`](docs/actions/listmail.md)          | —    | ✓    | ✓    | ✓    | ✓   | ✓       | ✓     |
+| [`exportmessages`](docs/actions/exportmessages.md)    | —    | ✓    | ✓    | ✓    | ✓   | ✓       | ✓     |
+| [`deletemessages`](docs/actions/deletemessages.md)    | —    | ✓    | ✓    | ✓    | ✓   | ✓       | ✓     |
+| [`getevents`](docs/actions/getevents.md)         | —    | —    | —    | —    | ✓   | ✓       | ✓     |
+| [`sendinvite`](docs/actions/sendinvite.md)        | —    | —    | —    | —    | ✓   | ✓       | ✓     |
+| [`respondmeeting`](docs/actions/respondmeeting.md) | —    | —    | —    | —    | ✓   | ✓       | —     |
+| [`getschedule`](docs/actions/getschedule.md)       | —    | —    | —    | —    | ✓   | ✓       | ✓     |
+| [`findtimeslot`](docs/actions/findtimeslot.md)      | —    | —    | —    | —    | ✓   | ✓       | ✓     |
 | `freebusy`          | —    | —    | —    | —    | ✓   | —       | —     |
-| `exportbearertoken` | —    | —    | —    | —    | —   | ✓       | ✓     |
+| [`exportbearertoken`](docs/actions/exportbearertoken.md) | —    | —    | —    | —    | —   | ✓       | ✓     |
 | `getfolder`         | —    | —    | —    | —    | ✓   | —       | —     |
 | `autodiscover`      | —    | —    | —    | —    | ✓   | —       | —     |
 | `getmailboxes`      | —    | —    | —    | A    | —   | —       | —     |
 | `getinbox`          | —    | —    | —    | —    | —   | D       | D     |
 | `exportinbox`       | —    | —    | —    | —    | —   | D       | —     |
 | `searchandexport`   | —    | —    | —    | —    | —   | D       | A     |
+
+On msgraph, `deletemessages` is an alias of `removemessages`.
 
 Legend: ✓ implemented · A alias of a canonical action · D deprecated (still works)
 
@@ -73,18 +77,18 @@ JMAP is not supported: JMAP (RFC 8620) has no availability/free-busy API, and th
 
 ## sendmail default body
 
-By default, `sendmail` (smtp, jmap, ews, msgraph, gmail) run without any body sends a one-line built-in placeholder text and does not contact any content site. With `--body-source wikipedia` (env `<PROTOCOL>BODYSOURCE`, config key `body-source`) the message is instead filled with a random featured article from English Wikipedia. "Without any body" means no `--body`, `--bodyhtml` or `--template`, whether set by flag, env var or config file.
+By default (`--body-source static`), `sendmail` (smtp, jmap, ews, msgraph, gmail) run without any body sends one of 20 built-in samples, picked at random, with the one-line placeholder text as the last line: filler text in 10 languages (Latin, Polish, German, French, Spanish, Italian, Portuguese, Ukrainian, Greek, Japanese), 5 made-up business mails and 5 made-up personal mails. When no subject is given, the sample sets it, for example `Lorem ipsum: Polish` or `Dinner on Saturday?`. The samples are plain text and no content site is contacted. Subjects and opening paragraphs avoid words such as "test" or "example". Instead these headers are added: `X-Testing: true <computer name>`, `Content-Language: <language tag>` (`X-Content-Language` with msgraph, EWS and JMAP) and `X-Content-Encoding: UTF-8`. With `--body-source wikipedia` (env `<PROTOCOL>BODYSOURCE`, config key `body-source`) the message is instead filled with a random featured article from English Wikipedia. "Without any body" means no `--body`, `--bodyhtml` or `--template`, whether set by flag, env var or config file.
 
 - **Categories.** By default articles come from these FA-Class WikiProject categories: Computer science, Computing, Technology, Engineering, Systems, Internet, Telecommunications, Cryptography, Robotics, Statistics, Chemistry and Astronomy (about 230 articles). A category is picked at random, then an article within it. `--body-categories` (env `<PROTOCOL>BODYCATEGORIES`, config key `body-categories`) replaces the list with your own comma-separated categories; the `Category:` prefix is optional.
 - **A new article on every run.** Before picking, the tool reads the action's default result logs (`_<tool>_sendmail_*.csv` and `.jsonl` in the temp directory, all dates). It skips every article whose title already appears in a logged subject. When every article in the categories has been used, one is repeated and a warning is logged. This only works while no subject is given, because the subject is where the title is recorded. With your own `--subject` the title is not logged, so repeats can happen.
 - **Message content.** The message gets a plain-text and an HTML part, each with a source link and the CC BY-SA 4.0 attribution. When no subject is given, the subject is `Wikipedia: <article title>`, for example `Wikipedia: Caesar cipher`. A subject you set yourself (flag, env var or config file) is kept.
-- **Fetch failures.** If the fetch fails, for example with no Internet access, a warning is logged and the static placeholder body is sent instead. The request uses `HTTP(S)_PROXY`, and with msgraph also `--proxy`.
+- **Fetch failures.** If the fetch fails, for example with no Internet access, a warning is logged and the one-line placeholder body is sent instead. The request uses `HTTP(S)_PROXY`, and with msgraph also `--proxy`.
 
 With `--body-source rfc` the message is filled with a random RFC from the IETF's archive at [rfc-editor.org](https://www.rfc-editor.org) instead.
 
 - **Selection.** Any RFC listed with a plain-text version can be picked. RFCs whose number already appears in a logged subject of the action are skipped. `--body-categories` is ignored.
 - **Message content.** The full text goes into the plain-text part and, preformatted, into the HTML part, each with a source link and a copyright (BCP 78) note. Text over 1 MiB is cut, with a link to the rest. When no subject is given, the subject is `RFC <number>: <title>`, for example `RFC 5321: Simple Mail Transfer Protocol`.
-- **Fetch failures** are handled as for Wikipedia: a warning, then the static body. The 15 s timeout and proxy settings are the same.
+- **Fetch failures** are handled as for Wikipedia: a warning, then the placeholder body. The 15 s timeout and proxy settings are the same.
 
 With `--body-source poetry` the message is filled with a random public domain poem from [PoetryDB](https://poetrydb.org) (about 3,000 classic poems).
 
@@ -121,7 +125,7 @@ An EWS-only Free/Busy smoke test: queries `GetUserAvailability` for one or more 
 go build -o bin/gomailtest.exe ./cmd/gomailtest
 ```
 
-See [BUILD.md](BUILD.md) for cross-platform builds and individual binary instructions.
+See [BUILD.md](docs/BUILD.md) for cross-platform builds and individual binary instructions.
 
 ### SMTP
 
@@ -293,6 +297,7 @@ Companion applications such as `dmarcanalyzer` and `testmailflow` add workflows 
 Use [DMARCanalyzer](apps/DMARCanalyzer/README.md) as a collection/reporting example and [TestMailFlow](apps/TestMailFlow/README.md) as a scheduled-service example.
 
 ### Protocol Docs
+- [docs/actions/](docs/actions/README.md) — common actions compared across protocols
 - [docs/protocols/smtp.md](docs/protocols/smtp.md) — SMTP tool
 - [docs/protocols/imap.md](docs/protocols/imap.md) — IMAP tool
 - [docs/protocols/pop3.md](docs/protocols/pop3.md) — POP3 tool
@@ -308,11 +313,11 @@ Use [DMARCanalyzer](apps/DMARCanalyzer/README.md) as a collection/reporting exam
 
 ### General Docs
 - [docs/config-file.md](docs/config-file.md) — `--config` YAML config file (defaults for any protocol/action)
-- [BUILD.md](BUILD.md) — Build instructions
+- [BUILD.md](docs/BUILD.md) — Build instructions
 - [docs/protocols/msgraph.md](docs/protocols/msgraph.md) — Microsoft Graph examples, CSV schemas, and tips
-- [docs/TROUBLESHOOTING.md](TROUBLESHOOTING.md) — Common errors and solutions
+- [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) — Common errors and solutions
 - [SECURITY.md](SECURITY.md) — Security policy and threat model
-- [RELEASE.md](RELEASE.md) — Release process and versioning policy
+- [RELEASE.md](docs/RELEASE.md) — Release process and versioning policy
 
 ## Security
 
