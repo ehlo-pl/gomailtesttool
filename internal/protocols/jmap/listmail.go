@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 )
 
 // listMail queries the inbox and displays recent messages.
@@ -74,6 +75,7 @@ func listMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 
 		fmt.Printf("%d. %s\n   From: %s\n   To: %s\n   Received: %s\n   Message-ID: %s\n   Preview: %s\n\n",
 			i+1, subject, from, to, email.ReceivedAt, messageID, preview)
+		quiet.Row(string(email.Id), email.ReceivedAt, from, subject, messageID)
 
 		_ = csvLogger.WriteRow([]string{
 			config.Action, "SUCCESS", config.Host,

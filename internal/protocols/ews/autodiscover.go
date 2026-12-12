@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 )
 
 // Autodiscover SOAP response structures
@@ -118,9 +119,13 @@ func autodiscover(ctx context.Context, config *Config, csvLogger logger.Logger, 
 	}
 	if v, ok := settings["InternalEwsUrl"]; ok && v != "" {
 		fmt.Printf("  Internal EWS URL:   %s\n", v)
+		quiet.Row(v)
 	}
 	if v, ok := settings["ExternalEwsUrl"]; ok && v != "" {
 		fmt.Printf("  External EWS URL:   %s\n", v)
+		if v != settings["InternalEwsUrl"] {
+			quiet.Row(v)
+		}
 	}
 	if v, ok := settings["ActiveDirectoryServer"]; ok && v != "" {
 		fmt.Printf("  AD Server:          %s\n", v)

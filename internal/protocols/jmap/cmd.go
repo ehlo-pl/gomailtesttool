@@ -66,6 +66,10 @@ the JMAP session object from the well-known discovery URL (/.well-known/jmap).`,
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("jmaptool", ActionTestConnect, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -111,6 +115,10 @@ Supports Bearer token (--accesstoken) and Basic auth (--username + --password).`
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("jmaptool", ActionTestAuth, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -155,6 +163,10 @@ func newListFoldersCmd(v *viper.Viper) *cobra.Command {
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("jmaptool", ActionListFolders, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -189,6 +201,10 @@ func newListMailCmd(v *viper.Viper) *cobra.Command {
 
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
 
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("jmaptool", ActionListMail, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
@@ -232,6 +248,10 @@ func newSendMailCmd(v *viper.Viper) *cobra.Command {
 
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
 
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("jmaptool", ActionSendMail, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
@@ -293,6 +313,10 @@ func newExportMessagesCmd(v *viper.Viper) *cobra.Command {
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("jmaptool", ActionExportMessages, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -330,6 +354,10 @@ func newDeleteMessagesCmd(v *viper.Viper) *cobra.Command {
 			}
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("jmaptool", ActionDeleteMessages, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/ehlo-pl/gomailtesttool/internal/common/email"
 	mimebuilder "github.com/ehlo-pl/gomailtesttool/internal/common/mime"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 	tmpl "github.com/ehlo-pl/gomailtesttool/internal/common/template"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/validation"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/wikicontent"
@@ -92,6 +93,7 @@ type Config struct {
 
 	// Runtime configuration
 	VerboseMode  bool   // Enable verbose diagnostic output (maps to DEBUG log level)
+	Quiet        bool   // Suppress all terminal output; data actions print only data
 	LogLevel     string // Logging level: DEBUG, INFO, WARN, ERROR (default: INFO)
 	OutputFormat string // Output format: text, json (default: text)
 	LogFormat    string // Log file format: csv, json (default: csv)
@@ -185,6 +187,7 @@ func RegisterPersistentFlags(cmd *cobra.Command) {
 
 	// Output
 	f.Bool("verbose", false, "Enable verbose output (env: -)")
+	f.BoolP("quiet", "q", false, "Suppress all output; only the exit code reports the result (data actions print only essential data). Cannot be combined with --verbose (env: MSGRAPHQUIET)")
 	f.String("loglevel", "INFO", "Logging level: DEBUG, INFO, WARN, ERROR (env: MSGRAPHLOGLEVEL)")
 	f.String("output", "text", "Output format: text, json (env: MSGRAPHOUTPUT)")
 	f.String("logformat", "csv", "Log file format: csv, json (env: MSGRAPHLOGFORMAT)")
@@ -194,6 +197,7 @@ func RegisterPersistentFlags(cmd *cobra.Command) {
 // Must be called after RegisterPersistentFlags.
 func BindEnvs(v *viper.Viper) {
 	bindings := map[string]string{
+		"quiet":              "MSGRAPHQUIET",
 		"tenantid":           "MSGRAPHTENANTID",
 		"clientid":           "MSGRAPHCLIENTID",
 		"secret":             "MSGRAPHSECRET",
@@ -360,6 +364,7 @@ func ConfigFromViper(v *viper.Viper) *Config {
 		MaxRetries:            maxRetries,
 		RetryDelay:            time.Duration(retryDelayMs) * time.Millisecond,
 		VerboseMode:           v.GetBool("verbose"),
+		Quiet:                 v.GetBool("quiet"),
 		LogLevel:              logLevel,
 		OutputFormat:          outputFormat,
 		LogFormat:             logFormat,
@@ -816,3 +821,22 @@ const (
 	ViewBusy   = "busy"
 	ViewFree   = "free"
 )
+
+// applyQuiet validates the --quiet option against options that increase
+// output and, when it is set, switches the process into quiet mode. It must be
+// called after validation and before any output is produced.
+func applyQuiet(config *Config) error {
+	if err := quiet.CheckConflicts(config.Quiet, config.VerboseMode, config.LogLevel); err != nil {
+		return fmt.Errorf("validation failed: %w", err)
+	}
+	if config.Quiet && config.Action == ActionRemoveMessages && !config.ConfirmDelete {
+		return fmt.Errorf("validation failed: --quiet with removemessages requires --confirmdelete (interactive confirmation cannot be shown)")
+	}
+	if config.Quiet {
+		quiet.Enable()
+		if config.OutputFormat == "json" {
+			quiet.UseJSON()
+		}
+	}
+	return nil
+}

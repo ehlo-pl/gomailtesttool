@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/security"
 )
 
@@ -84,6 +85,7 @@ func listMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 	fmt.Printf("\nNewest %d messages in %s:\n\n", len(messages), config.Mailbox)
 	for i, msg := range messages {
 		fmt.Printf("%d. Subject: %s\n   From: %s\n   To: %s\n   Date: %s\n   Message-ID: %s\n   UID: %d\n\n", i+1, msg.Subject, msg.From, msg.To, msg.Date, msg.MessageID, msg.UID)
+		quiet.Row(fmt.Sprintf("%d", msg.UID), msg.Date, msg.From, msg.Subject, msg.MessageID)
 		writeListMailRow(csvLogger, slogLogger, config, true, msg, "")
 	}
 

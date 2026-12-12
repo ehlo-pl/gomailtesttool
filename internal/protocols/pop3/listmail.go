@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/security"
 )
 
@@ -183,6 +184,7 @@ func listMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 
 		fmt.Printf("%d. Subject: %s\n   From: %s\n   To: %s\n   Date: %s\n   Message-ID: %s\n   UIDL: %s\n\n",
 			i+1, subject, from, to, date, messageID, uidl)
+		quiet.Row(uidl, date, from, subject, messageID)
 
 		// Log each message to CSV
 		if logErr := csvLogger.WriteRow([]string{

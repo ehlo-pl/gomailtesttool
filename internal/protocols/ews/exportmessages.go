@@ -14,6 +14,7 @@ import (
 
 	"github.com/ehlo-pl/gomailtesttool/internal/common/export"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 )
 
 // EWS response types for GetItem (MIME content).
@@ -218,6 +219,7 @@ func exportMessages(ctx context.Context, config *Config, csvLogger logger.Logger
 		}
 
 		fmt.Printf("  Exported: %s\n", emlPath)
+		quiet.Row(emlPath)
 		writeRow("", subject, emlPath, "")
 		successCount++
 	}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/bootstrap"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/wikicontent"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -79,6 +80,10 @@ func newGetEventsCmd(v *viper.Viper) *cobra.Command {
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("msgraphtool", ActionGetEvents, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -145,6 +150,10 @@ func newSendMailCmd(v *viper.Viper) *cobra.Command {
 
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
 
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("msgraphtool", ActionSendMail, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
@@ -234,6 +243,10 @@ is not sufficient to create a draft).`,
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("msgraphtool", ActionSaveDraft, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -305,6 +318,10 @@ func newSendInviteCmd(v *viper.Viper) *cobra.Command {
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("msgraphtool", ActionSendInvite, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -370,6 +387,10 @@ func newGetInboxCmd(v *viper.Viper) *cobra.Command {
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("msgraphtool", ActionGetInbox, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -416,6 +437,10 @@ func newListFoldersCmd(v *viper.Viper) *cobra.Command {
 
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
 
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("msgraphtool", ActionListFolders, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
@@ -467,6 +492,10 @@ func newListMailCmd(v *viper.Viper) *cobra.Command {
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("msgraphtool", ActionListMail, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -514,6 +543,10 @@ func newGetScheduleCmd(v *viper.Viper) *cobra.Command {
 
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
 
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("msgraphtool", ActionGetSchedule, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
@@ -569,6 +602,10 @@ client-side, constrained to working hours (08:00-17:00 UTC, Monday-Friday).`,
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("msgraphtool", ActionFindTimeSlot, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -622,6 +659,10 @@ func newExportInboxCmd(v *viper.Viper) *cobra.Command {
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("msgraphtool", ActionExportInbox, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -670,6 +711,10 @@ func newSearchAndExportCmd(v *viper.Viper) *cobra.Command {
 
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
 
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("msgraphtool", ActionSearchAndExport, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
@@ -722,6 +767,10 @@ func newExportMessagesCmd(v *viper.Viper) *cobra.Command {
 
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
 
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("msgraphtool", ActionExportMessages, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
@@ -779,6 +828,10 @@ func newRemoveMessagesCmd(v *viper.Viper) *cobra.Command {
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("msgraphtool", ActionRemoveMessages, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -832,6 +885,10 @@ func newExportBearerTokenCmd(v *viper.Viper) *cobra.Command {
 				return fmt.Errorf("validation failed: %w", err)
 			}
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
@@ -856,9 +913,9 @@ func newExportBearerTokenCmd(v *viper.Viper) *cobra.Command {
 			}
 
 			if config.OutputFormat == "json" {
-				printJSON(map[string]string{"bearertoken": token.Token})
+				printDataJSON(map[string]string{"bearertoken": token.Token})
 			} else {
-				fmt.Println(token.Token)
+				_, _ = fmt.Fprintln(quiet.Stdout(), token.Token)
 			}
 
 			return nil
@@ -896,6 +953,10 @@ Issuer indicates a TLS-intercepting proxy). Use --proxy to route through a proxy
 
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
 
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("msgraphtool", ActionTestConnect, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
@@ -938,6 +999,10 @@ Required application permission: Calendars.ReadWrite`,
 
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
 
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("msgraphtool", ActionRespondMeeting, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
@@ -1000,6 +1065,10 @@ as-is, without contacting Entra ID), so pass --mailbox to verify it end to end.`
 
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
 
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("msgraphtool", ActionTestAuth, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {

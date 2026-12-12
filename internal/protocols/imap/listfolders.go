@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/security"
 )
 
@@ -109,6 +110,7 @@ func listFolders(ctx context.Context, config *Config, csvLogger logger.Logger, s
 	for _, mb := range mailboxes {
 		attrs := strings.Join(mb.Attributes, ", ")
 		fmt.Printf("  %-34s %8d  %6d  %s\n", mb.Name, mb.Messages, mb.Unseen, attrs)
+		quiet.Row(mb.Name, fmt.Sprintf("%d", mb.Messages), fmt.Sprintf("%d", mb.Unseen))
 
 		// Log each mailbox to CSV
 		if logErr := csvLogger.WriteRow([]string{

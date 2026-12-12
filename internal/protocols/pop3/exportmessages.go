@@ -10,6 +10,7 @@ import (
 
 	"github.com/ehlo-pl/gomailtesttool/internal/common/export"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/security"
 )
 
@@ -166,6 +167,7 @@ func exportMessages(ctx context.Context, config *Config, csvLogger logger.Logger
 
 		successCount++
 		fmt.Printf("Successfully exported message %d -> %s\n", m.Number, filePath)
+		quiet.Row(filePath)
 		writeExportRow(csvLogger, slogLogger, config, true, fmt.Sprintf("%d", m.Number), subject, filePath, "")
 	}
 

@@ -65,6 +65,10 @@ and (for IMAPS/STARTTLS) TLS state.`,
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("imaptool", ActionTestConnect, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -110,6 +114,10 @@ Use --starttls or --imaps to establish TLS before authenticating.`,
 
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
 
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("imaptool", ActionTestAuth, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
@@ -157,6 +165,10 @@ raw RFC822 message as a .eml file.`,
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
 
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("imaptool", ActionExportMessages, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -202,6 +214,10 @@ func newDeleteMessagesCmd(v *viper.Viper) *cobra.Command {
 			}
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
+
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("imaptool", ActionDeleteMessages, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
 				slogger.Warn("Could not initialize file logging", "error", logErr)
@@ -243,6 +259,10 @@ tests the implicit-TLS handshake instead.`,
 
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
 
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("imaptool", ActionTestStartTLS, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
@@ -288,6 +308,10 @@ information (Subject, From, Date, UID) for the newest messages.`,
 
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
 
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("imaptool", ActionListMail, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {
@@ -336,6 +360,10 @@ Shows folder name, attributes, message count, and unseen count for each folder.`
 
 			ctx, cancel := bootstrap.SetupSignalContext()
 			defer cancel()
+
+			if err := applyQuiet(config); err != nil {
+				return err
+			}
 
 			slogger, csvLogger, logErr := bootstrap.InitLoggers("imaptool", ActionListFolders, config.VerboseMode, config.LogLevel, config.LogFormat)
 			if logErr != nil {

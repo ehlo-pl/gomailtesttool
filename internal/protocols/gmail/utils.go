@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 	"google.golang.org/api/googleapi"
 
 	"github.com/ehlo-pl/gomailtesttool/internal/common/retry"
@@ -202,4 +203,16 @@ func printJSON(data any) {
 		return
 	}
 	fmt.Println(string(out))
+}
+
+// printDataJSON writes the JSON payload of a data action. Unlike printJSON it
+// writes to the real stdout even in --quiet mode, because the data is the
+// essential output of the action.
+func printDataJSON(data any) {
+	out, err := json.MarshalIndent(data, "", "  ")
+	if err != nil {
+		fmt.Printf("Error formatting JSON: %v\n", err)
+		return
+	}
+	_, _ = fmt.Fprintln(quiet.Stdout(), string(out))
 }

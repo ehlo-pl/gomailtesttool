@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"log"
 
+	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	msgraphsdk "github.com/microsoftgraph/msgraph-sdk-go"
 	"github.com/microsoftgraph/msgraph-sdk-go/users"
-	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 )
 
 // respondMeeting sends an accept, decline, or tentative response to a calendar

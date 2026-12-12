@@ -9,13 +9,14 @@ import (
 	"time"
 
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 )
 
 // EWS response types for FindFolder.
 
 type findFolderResponseEnvelope struct {
-	XMLName struct{}              `xml:"Envelope"`
-	Body    findFolderRespBody    `xml:"Body"`
+	XMLName struct{}           `xml:"Envelope"`
+	Body    findFolderRespBody `xml:"Body"`
 }
 
 type findFolderRespBody struct {
@@ -91,6 +92,7 @@ func listFolders(ctx context.Context, config *Config, csvLogger logger.Logger, s
 	fmt.Println("  ----                              -----   ------")
 	for _, f := range folders {
 		fmt.Printf("  %-34s %5d   %5d\n", f.DisplayName, f.TotalCount, f.UnreadCount)
+		quiet.Row(f.DisplayName, fmt.Sprintf("%d", f.TotalCount), fmt.Sprintf("%d", f.UnreadCount))
 		writeListFoldersCSV(csvLogger, slogLogger, config, f.DisplayName, f.TotalCount, f.UnreadCount, f.FolderID.ID, elapsed, "")
 	}
 

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/timeslot"
 )
 
@@ -143,6 +144,7 @@ func findTimeSlot(ctx context.Context, config *Config, csvLogger logger.Logger, 
 	fmt.Printf("Free %d-minute slots:\n", config.Duration)
 	for i, slot := range slots {
 		fmt.Printf("%d. %s — %s\n", i+1, slot.Start.Format("Mon 2006-01-02 15:04"), slot.End.Format("15:04 MST"))
+		quiet.Row(slot.Start.Format(time.RFC3339), slot.End.Format(time.RFC3339))
 		writeRow("SUCCESS", slot.Start.Format(time.RFC3339), slot.End.Format(time.RFC3339), elapsed, "")
 	}
 

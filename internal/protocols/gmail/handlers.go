@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 	calendarapi "google.golang.org/api/calendar/v3"
 	gmailapi "google.golang.org/api/gmail/v1"
 
@@ -225,12 +226,13 @@ func listLabels(ctx context.Context, svc *gmailapi.Service, config *Config, csv 
 	}
 
 	if config.OutputFormat == "json" {
-		printJSON(res.Labels)
+		printDataJSON(res.Labels)
 	} else {
 		fmt.Printf("Gmail labels for %s (%d):\n\n", config.Mailbox, len(res.Labels))
 		for i, l := range res.Labels {
 			fmt.Printf("%d. %-30s  type: %-6s  total: %d  unread: %d\n",
 				i+1, l.Name, l.Type, l.MessagesTotal, l.MessagesUnread)
+			quiet.Row(l.Name, fmt.Sprintf("%d", l.MessagesTotal), fmt.Sprintf("%d", l.MessagesUnread))
 		}
 	}
 
@@ -269,7 +271,7 @@ func listMailByLabel(ctx context.Context, svc *gmailapi.Service, config *Config,
 
 	if len(listRes.Messages) == 0 {
 		if config.OutputFormat == "json" {
-			printJSON([]any{})
+			printDataJSON([]any{})
 		} else {
 			fmt.Printf("No messages found in label %q.\n", label)
 		}
@@ -310,11 +312,12 @@ func listMailByLabel(ctx context.Context, svc *gmailapi.Service, config *Config,
 	}
 
 	if config.OutputFormat == "json" {
-		printJSON(summaries)
+		printDataJSON(summaries)
 	} else {
 		fmt.Printf("Messages in label %q for %s (%d):\n\n", label, config.Mailbox, len(summaries))
 		for i, s := range summaries {
 			fmt.Printf("%d. %s\n   From: %s\n   To: %s\n   Date: %s\n   Message-ID: %s\n\n", i+1, s.Subject, s.From, s.To, s.Date, s.MessageID)
+			quiet.Row(s.ID, s.Date, s.From, s.Subject, s.MessageID)
 		}
 	}
 	for _, s := range summaries {
@@ -351,7 +354,7 @@ func exportMessages(ctx context.Context, svc *gmailapi.Service, config *Config, 
 
 	if len(listRes.Messages) == 0 {
 		if config.OutputFormat == "json" {
-			printJSON([]any{})
+			printDataJSON([]any{})
 		} else {
 			fmt.Println("No messages found matching the given criteria.")
 		}
@@ -380,12 +383,13 @@ func exportMessages(ctx context.Context, svc *gmailapi.Service, config *Config, 
 		results = append(results, exportResult{ID: m.Id, FilePath: filePath})
 		if config.OutputFormat != "json" {
 			fmt.Printf("Successfully exported message %s -> %s\n", m.Id, filePath)
+			quiet.Row(filePath)
 		}
 		rlog.Write(ActionExportMessages, StatusSuccess, config.Mailbox, "Exported successfully", m.Id, filePath)
 	}
 
 	if config.OutputFormat == "json" {
-		printJSON(results)
+		printDataJSON(results)
 	} else {
 		fmt.Printf("Successfully exported %d/%d messages.\n", success, len(listRes.Messages))
 	}
@@ -496,7 +500,7 @@ func listEvents(ctx context.Context, svc *calendarapi.Service, config *Config, c
 
 	if len(res.Items) == 0 {
 		if config.OutputFormat == "json" {
-			printJSON([]any{})
+			printDataJSON([]any{})
 		} else {
 			fmt.Println("No upcoming events found.")
 		}
@@ -505,10 +509,11 @@ func listEvents(ctx context.Context, svc *calendarapi.Service, config *Config, c
 	}
 
 	if config.OutputFormat == "json" {
-		printJSON(res.Items)
+		printDataJSON(res.Items)
 	} else {
 		for i, e := range res.Items {
 			fmt.Printf("%d. %s\n   Start: %s\n   End:   %s\n", i+1, e.Summary, eventTime(e.Start), eventTime(e.End))
+			quiet.Row(eventTime(e.Start), eventTime(e.End), e.Summary, e.Id)
 		}
 	}
 	for _, e := range res.Items {
@@ -573,7 +578,7 @@ func getSchedule(ctx context.Context, svc *calendarapi.Service, config *Config, 
 	}
 
 	if config.OutputFormat == "json" {
-		printJSON(cal.Busy)
+		printDataJSON(cal.Busy)
 	} else {
 		fmt.Printf("Availability of %s from %s to %s:\n\n",
 			recipient, start.Format("2006-01-02 15:04 MST"), end.Format("2006-01-02 15:04 MST"))
@@ -582,6 +587,7 @@ func getSchedule(ctx context.Context, svc *calendarapi.Service, config *Config, 
 		} else {
 			for i, b := range cal.Busy {
 				fmt.Printf("%d. Busy: %s — %s\n", i+1, b.Start, b.End)
+				quiet.Row(b.Start, b.End, "Busy")
 			}
 		}
 	}
@@ -680,7 +686,7 @@ func findTimeSlot(ctx context.Context, svc *calendarapi.Service, config *Config,
 		for _, s := range slots {
 			out = append(out, slotJSON{Start: s.Start.Format(time.RFC3339), End: s.End.Format(time.RFC3339)})
 		}
-		printJSON(out)
+		printDataJSON(out)
 	} else {
 		fmt.Printf("Free %d-minute slots for a meeting with %s:\n", config.Duration, recipient)
 		fmt.Printf("Window: %s — %s (working hours 08:00-17:00 UTC, Mon-Fri; %d busy blocks)\n\n",
@@ -690,6 +696,7 @@ func findTimeSlot(ctx context.Context, svc *calendarapi.Service, config *Config,
 		}
 		for i, s := range slots {
 			fmt.Printf("%d. %s — %s\n", i+1, s.Start.Format("Mon 2006-01-02 15:04"), s.End.Format("15:04 MST"))
+			quiet.Row(s.Start.Format(time.RFC3339), s.End.Format(time.RFC3339))
 		}
 	}
 
@@ -791,9 +798,9 @@ func exportBearerToken(ctx context.Context, config *Config, slogger *slog.Logger
 	}
 
 	if config.OutputFormat == "json" {
-		printJSON(map[string]string{"bearertoken": tok.AccessToken})
+		printDataJSON(map[string]string{"bearertoken": tok.AccessToken})
 	} else {
-		fmt.Println(tok.AccessToken)
+		_, _ = fmt.Fprintln(quiet.Stdout(), tok.AccessToken)
 	}
 	rlog.Write(ActionExportBearerToken, StatusSuccess, config.Mailbox, "token exported")
 	return nil

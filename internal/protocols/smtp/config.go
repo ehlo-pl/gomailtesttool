@@ -8,6 +8,7 @@ import (
 	"github.com/ehlo-pl/gomailtesttool/internal/common/email"
 	mimebuilder "github.com/ehlo-pl/gomailtesttool/internal/common/mime"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/network"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/template"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/validation"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/wikicontent"
@@ -78,6 +79,7 @@ type Config struct {
 
 	// Runtime configuration
 	VerboseMode  bool
+	Quiet        bool // Suppress all terminal output; data actions print only data
 	LogLevel     string
 	OutputFormat string
 	LogFormat    string  // Log file format: csv, json
@@ -152,6 +154,7 @@ func RegisterPersistentFlags(cmd *cobra.Command) {
 
 	// Output
 	f.Bool("verbose", false, "Enable verbose output (env: SMTPVERBOSE)")
+	f.BoolP("quiet", "q", false, "Suppress all output; only the exit code reports the result (data actions print only essential data). Cannot be combined with --verbose (env: SMTPQUIET)")
 	f.String("loglevel", "INFO", "Logging level: DEBUG, INFO, WARN, ERROR (env: SMTPLOGLEVEL)")
 	f.String("output", "text", "Output format: text, json (env: SMTPOUTPUT)")
 	f.String("logformat", "csv", "Log file format: csv, json (env: SMTPLOGFORMAT)")
@@ -161,6 +164,7 @@ func RegisterPersistentFlags(cmd *cobra.Command) {
 // Must be called after RegisterPersistentFlags.
 func BindEnvs(v *viper.Viper) {
 	bindings := map[string]string{
+		"quiet":             "SMTPQUIET",
 		"host":              "SMTPHOST",
 		"port":              "SMTPPORT",
 		"timeout":           "SMTPTIMEOUT",
@@ -325,6 +329,7 @@ func ConfigFromViper(v *viper.Viper) *Config {
 		MaxRetries:        maxRetries,
 		RetryDelay:        time.Duration(retryDelayMs) * time.Millisecond,
 		VerboseMode:       v.GetBool("verbose"),
+		Quiet:             v.GetBool("quiet"),
 		LogLevel:          logLevel,
 		OutputFormat:      outputFormat,
 		LogFormat:         logFormat,
@@ -574,5 +579,18 @@ func validateConfiguration(config *Config) error {
 		}
 	}
 
+	return nil
+}
+
+// applyQuiet validates the --quiet option against options that increase
+// output and, when it is set, switches the process into quiet mode. It must be
+// called after validation and before any output is produced.
+func applyQuiet(config *Config) error {
+	if err := quiet.CheckConflicts(config.Quiet, config.VerboseMode, config.LogLevel); err != nil {
+		return fmt.Errorf("validation failed: %w", err)
+	}
+	if config.Quiet {
+		quiet.Enable()
+	}
 	return nil
 }
