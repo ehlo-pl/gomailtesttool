@@ -37,6 +37,7 @@ Note that `--mailbox` names a folder for IMAP, but the mailbox owner's address f
 - **IMAP** shows the UID of each message.
 - **JMAP** shows a short preview of each message.
 - `--output json` changes the output for msgraph and Gmail only ([details](README.md#output-format)).
+- `--quiet` prints one tab-separated line per message: ID, date, from, subject, Message-ID ([details](README.md#quiet-mode)).
 
 ## Log files
 

@@ -206,6 +206,7 @@ Hello {{.Name}}, this message came from an EML template.
 | `--proxy` | HTTP/HTTPS/SOCKS5 proxy URL | `SMTPPROXY` | — |
 | `--ratelimit` | Max requests per second (0 = unlimited) | `SMTPRATELIMIT` | 0 |
 | `--verbose` | Enable verbose output | `SMTPVERBOSE` | false |
+| `--quiet`, `-q` | Suppress all output; data actions print only data (see [quiet mode](../actions/README.md#quiet-mode)). Not with `--verbose` | `SMTPQUIET` | false |
 | `--loglevel` | Log level: DEBUG, INFO, WARN, ERROR | `SMTPLOGLEVEL` | INFO |
 | `--logformat` | Log file format: csv, json | `SMTPLOGFORMAT` | csv |
 

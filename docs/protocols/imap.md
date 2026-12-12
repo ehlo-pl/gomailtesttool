@@ -150,6 +150,7 @@ gomailtest imap exportmessages --host imap.example.com --username user@example.c
 | `--retrydelay` | Retry delay (milliseconds) | `IMAPRETRYDELAY` | 2000 |
 | `--ratelimit` | Max requests per second (0 = unlimited) | `IMAPRATELIMIT` | 0 |
 | `--verbose` | Enable verbose output | `IMAPVERBOSE` | false |
+| `--quiet`, `-q` | Suppress all output; data actions print only data (see [quiet mode](../actions/README.md#quiet-mode)). Not with `--verbose` | `IMAPQUIET` | false |
 | `--loglevel` | Log level: DEBUG, INFO, WARN, ERROR | `IMAPLOGLEVEL` | INFO |
 | `--output` | Output format: text, json | `IMAPOUTPUT` | text |
 | `--logformat` | Log file format: csv, json | `IMAPLOGFORMAT` | csv |

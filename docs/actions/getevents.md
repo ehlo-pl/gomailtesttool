@@ -28,6 +28,7 @@ Times are RFC3339 (`2026-01-15T14:00:00Z`) or PowerShell sortable (`2026-01-15T1
 - **Gmail** returns upcoming events from now, in start-time order, with recurring events expanded.
 
 The event IDs printed by msgraph are what [respondmeeting](respondmeeting.md) takes.
+- `--quiet` prints one tab-separated line per event: start, end, subject, event ID ([details](README.md#quiet-mode)).
 
 ## Log files
 

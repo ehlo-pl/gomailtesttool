@@ -27,6 +27,7 @@ gomailtest gmail getschedule --credentials sa.json --mailbox user@example.com \
 - **EWS** and **msgraph** (`merged`) print one digit per time slot: `0` free, `1` tentative, `2` busy, `3` out of office, `4` working elsewhere.
 - **Gmail** lists the busy blocks returned by the Calendar freeBusy API.
 - For an EWS test of several mailboxes with a PASS/FAIL verdict, use [`ews freebusy`](../protocols/ews.md#freebusy--freebusy-availability-test).
+- `--quiet` prints only the availability data, tab-separated ([details](README.md#quiet-mode)).
 
 ## Log files
 

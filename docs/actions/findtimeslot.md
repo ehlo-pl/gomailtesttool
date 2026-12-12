@@ -25,6 +25,10 @@ gomailtest gmail findtimeslot --credentials sa.json --mailbox user@example.com \
 
 The working hours are fixed; there is no flag for them or for another time zone. JMAP has no free/busy API, so it has no `findtimeslot`.
 
+## Quiet mode
+
+`--quiet` prints one tab-separated line per free slot: start, end ([details](README.md#quiet-mode)).
+
 ## Log files
 
 `_<prefix>_findtimeslot_<date>.csv` ([prefixes and location](README.md#log-files)). EWS columns: `Action, Status, Server, Port, Username, Recipient, Duration_Minutes, Slot_Start, Slot_End, Response_Time_ms, Error`. msgraph and Gmail columns: `Action, Status, Mailbox, Recipient, Slot_Start, Slot_End`.
