@@ -16,13 +16,17 @@
 #
 # Pass -Warmup to also build the domain warm-up service (apps/warmingup) as
 # bin\warmingup.exe.
+#
+# Pass -Hybrid to also build the Exchange hybrid test suite (apps/HybridTest)
+# as bin\hybridtest.exe.
 
 param(
     [switch]$Verbose,
     [string]$Protocols = "",
     [switch]$Dmarc,
     [switch]$MailFlow,
-    [switch]$Warmup
+    [switch]$Warmup,
+    [switch]$Hybrid
 )
 
 $ErrorActionPreference = "Stop"
@@ -154,6 +158,21 @@ if ($Warmup) {
         exit 1
     }
     Write-ColorOutput "  Built bin\warmingup.exe — version $version" "Green"
+}
+
+# Build hybridtest
+if ($Hybrid) {
+    $hybOut = Join-Path $binDir "hybridtest.exe"
+    $hybArgs = @("-ldflags=-s -w", "-trimpath", "-o", $hybOut, "./apps/HybridTest/cmd/hybridtest")
+    if ($Verbose) {
+        $hybArgs = @("-v") + $hybArgs
+    }
+    & go build @hybArgs
+    if ($LASTEXITCODE -ne 0) {
+        Write-ColorOutput "  ✗ hybridtest build failed" "Red"
+        exit 1
+    }
+    Write-ColorOutput "  Built bin\hybridtest.exe — version $version" "Green"
 }
 
 # Summary
