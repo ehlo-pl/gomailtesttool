@@ -173,12 +173,12 @@ func sendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 	}
 
 	bodyValues := map[string]protocol.EmailBodyValue{
-		"textPart": {Value: config.Body, Charset: "utf-8"},
+		"textPart": {Value: config.Body},
 	}
 	textBody := []protocol.EmailBodyPart{{PartId: "textPart", Type: "text/plain"}}
 	var htmlBody []protocol.EmailBodyPart
 	if config.BodyHTML != "" {
-		bodyValues["htmlPart"] = protocol.EmailBodyValue{Value: config.BodyHTML, Charset: "utf-8"}
+		bodyValues["htmlPart"] = protocol.EmailBodyValue{Value: config.BodyHTML}
 		htmlBody = []protocol.EmailBodyPart{{PartId: "htmlPart", Type: "text/html"}}
 	}
 

@@ -6,13 +6,16 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
-	msgraphsdk "github.com/microsoftgraph/msgraph-sdk-go"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/bootstrap"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
+	"github.com/ehlo-pl/gomailtesttool/internal/protocols/ews"
+	"github.com/ehlo-pl/gomailtesttool/internal/protocols/gmail"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/msgraph"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/smtp"
+	msgraphsdk "github.com/microsoftgraph/msgraph-sdk-go"
+	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
+	gmailapi "google.golang.org/api/gmail/v1"
 )
 
 // NewCmd returns the "serve" cobra.Command.
@@ -24,14 +27,15 @@ func NewCmd() *cobra.Command {
 		Short: "Start an HTTP and/or MCP server for sending emails",
 		Long: `Start a server that exposes email sending endpoints over HTTP REST and MCP.
 
-Credentials are loaded from environment variables at startup (SMTP*, MSGRAPH*).
+Credentials are loaded from environment variables at startup (SMTP*, MSGRAPH*, EWS*, GMAIL*).
 Each request carries only message content — no credentials in request bodies.
 
 HTTP endpoints:
   GET  /health           health check
   POST /smtp/sendmail    send email via SMTP
   POST /msgraph/sendmail send email via Microsoft Graph
-  POST /ews/sendmail     not yet implemented (501)
+  POST /ews/sendmail     send email via EWS
+  POST /gmail/sendmail   send email via the Gmail API
 
 All non-health endpoints require the X-API-Key header.
 
@@ -135,7 +139,66 @@ The same sendmail capabilities are also exposed over MCP (Model Context Protocol
 				}
 			}
 
-			srv := New(cfg, smtpBase, msgraphBase, graphClient, slogger)
+			// Load EWS base config from EWS* env vars, with defaults from the
+			// "ews" section of --config (if provided). Validate it as for
+			// testauth (host + credentials, auth method resolved) — recipients
+			// and content are validated per request.
+			var ewsBase *ews.Config
+			ewsViper := viper.New()
+			ews.BindEnvs(ewsViper)
+			if err := bootstrap.LoadConfigFileSection(ewsViper, configPath, "ews"); err != nil {
+				return err
+			}
+			loadedEWS := ews.ConfigFromViper(ewsViper)
+			loadedEWS.Action = ews.ActionTestAuth
+			if loadedEWS.Host == "" {
+				slogger.Warn("EWSHOST not set — POST /ews/sendmail will return 503")
+			} else if err := ews.ValidateConfig(loadedEWS); err != nil {
+				slogger.Warn("EWS configuration invalid — POST /ews/sendmail will return 503", "error", err)
+			} else {
+				loadedEWS.Action = ews.ActionSendMail
+				ewsBase = loadedEWS
+			}
+
+			// Load Gmail base config from GMAIL* env vars, with defaults from the
+			// "gmail" section of --config (if provided), and build the Gmail
+			// service once. Service-account and bearer-token auth make no
+			// network call until the first send.
+			var gmailBase *gmail.Config
+			var gmailSvc *gmailapi.Service
+			gmailViper := viper.New()
+			gmail.BindEnvs(gmailViper)
+			if err := bootstrap.LoadConfigFileSection(gmailViper, configPath, "gmail"); err != nil {
+				return err
+			}
+			loadedGmail := gmail.ConfigFromViper(gmailViper)
+			loadedGmail.Action = gmail.ActionSendMail
+			switch {
+			case loadedGmail.CredentialsFile == "" && loadedGmail.BearerToken == "" && !loadedGmail.OAuth:
+				slogger.Warn("GMAILCREDENTIALS or GMAILBEARERTOKEN not set — POST /gmail/sendmail will return 503")
+			case loadedGmail.OAuth:
+				// The interactive OAuth loopback flow opens a browser, which a
+				// headless server cannot do.
+				slogger.Warn("GMAILOAUTH requires an interactive sign-in the server cannot perform — use GMAILCREDENTIALS (service account) or GMAILBEARERTOKEN; POST /gmail/sendmail will return 503")
+			default:
+				if err := gmail.ValidateConfig(loadedGmail); err != nil {
+					slogger.Warn("Gmail configuration invalid — POST /gmail/sendmail will return 503", "error", err)
+					break
+				}
+				if loadedGmail.ProxyURL != "" {
+					os.Setenv("HTTP_PROXY", loadedGmail.ProxyURL)  //nolint:errcheck
+					os.Setenv("HTTPS_PROXY", loadedGmail.ProxyURL) //nolint:errcheck
+				}
+				svc, err := gmail.NewGmailService(ctx, loadedGmail, slogger)
+				if err != nil {
+					slogger.Warn("Gmail client init failed — POST /gmail/sendmail will return 503", "error", err)
+					break
+				}
+				gmailBase = loadedGmail
+				gmailSvc = svc
+			}
+
+			srv := New(cfg, smtpBase, msgraphBase, graphClient, ewsBase, gmailBase, gmailSvc, slogger)
 			if mcpStdio {
 				return srv.RunMCPStdio(ctx, os.Stdin, mcpStdout)
 			}

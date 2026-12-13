@@ -13,9 +13,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/viper"
+	"github.com/ehlo-pl/gomailtesttool/internal/protocols/ews"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/msgraph"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/smtp"
+	"github.com/spf13/viper"
 )
 
 // newTestServer builds a Server configured for unit tests.
@@ -25,6 +26,9 @@ func newTestServer(smtpBase *smtp.Config, msgraphBase *msgraph.Config) *Server {
 		smtpBase,
 		msgraphBase,
 		nil, // graphClient — tests that need it set it manually
+		nil, // ewsBase — tests that need it set it manually
+		nil, // gmailBase — tests that need it set it manually
+		nil, // gmailSvc
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
 	)
 }
@@ -51,6 +55,17 @@ func baseMsgraphConfig() *msgraph.Config {
 	return cfg
 }
 
+// baseEWSConfig returns a minimal ews.Config that passes startup validation
+// without contacting a server.
+func baseEWSConfig() *ews.Config {
+	cfg := ews.NewConfig()
+	cfg.Host = "mail.example.com"
+	cfg.Username = "CORP\\alice"
+	cfg.Password = "secret"
+	cfg.Action = ews.ActionSendMail
+	return cfg
+}
+
 // serve fires a request through the full middleware+mux stack and returns the recorder.
 func serve(t *testing.T, srv *Server, method, path string, body any, apiKey string) *httptest.ResponseRecorder {
 	t.Helper()
@@ -71,6 +86,7 @@ func serve(t *testing.T, srv *Server, method, path string, body any, apiKey stri
 	mux.HandleFunc("POST /smtp/sendmail", srv.handleSMTPSendMail)
 	mux.HandleFunc("POST /msgraph/sendmail", srv.handleMsgraphSendMail)
 	mux.HandleFunc("POST /ews/sendmail", srv.handleEWSSendMail)
+	mux.HandleFunc("POST /gmail/sendmail", srv.handleGmailSendMail)
 	srv.apiKeyMiddleware(mux).ServeHTTP(rr, req)
 	return rr
 }
@@ -178,16 +194,45 @@ func TestHandleHealth(t *testing.T) {
 
 // --- EWS ---
 
-func TestHandleEWSSendMail_NotImplemented(t *testing.T) {
+func TestHandleEWSSendMail_NilBase_Returns503(t *testing.T) {
 	srv := newTestServer(nil, nil)
-	rr := serve(t, srv, http.MethodPost, "/ews/sendmail", map[string]any{}, "testkey")
+	rr := serve(t, srv, http.MethodPost, "/ews/sendmail",
+		map[string]any{"to": []string{"a@b.com"}, "subject": "hi"},
+		"testkey")
 
-	if rr.Code != http.StatusNotImplemented {
-		t.Errorf("status = %d, want 501", rr.Code)
+	if rr.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want 503", rr.Code)
 	}
 	resp := decodeResp(t, rr)
 	if resp.Status != "error" {
 		t.Errorf("status field = %q, want error", resp.Status)
+	}
+}
+
+func TestHandleEWSSendMail_Validation(t *testing.T) {
+	tests := []struct {
+		name    string
+		body    map[string]any
+		wantMsg string
+	}{
+		{"Missing to", map[string]any{"subject": "hi"}, "to is required"},
+		{"Missing subject", map[string]any{"to": []string{"a@b.com"}}, "subject is required"},
+		{"Bcc rejected", map[string]any{"to": []string{"a@b.com"}, "subject": "hi", "bcc": []string{"c@d.com"}}, "bcc is not supported"},
+		{"Invalid to", map[string]any{"to": []string{"notanemail"}, "subject": "hi"}, "invalid recipient address"},
+		{"Invalid cc", map[string]any{"to": []string{"a@b.com"}, "cc": []string{"bad"}, "subject": "hi"}, "invalid recipient address"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := newTestServer(nil, nil)
+			srv.ewsBase = baseEWSConfig()
+			rr := serve(t, srv, http.MethodPost, "/ews/sendmail", tt.body, "testkey")
+			if rr.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400 (body %s)", rr.Code, rr.Body.String())
+			}
+			if resp := decodeResp(t, rr); !strings.Contains(resp.Message, tt.wantMsg) {
+				t.Errorf("message = %q, want it to contain %q", resp.Message, tt.wantMsg)
+			}
+		})
 	}
 }
 
