@@ -101,8 +101,8 @@ type fetchSession struct {
 }
 
 // OpenFetchSession returns a quiet session for the mailbox of the configured
-// credentials (or config.Mailbox with impersonation rights). Nothing is sent
-// to the server until the first Fetch.
+// credentials (config.Mailbox is only the X-AnchorMailbox routing hint). The credentials
+// are verified (GetFolder on the Inbox) before returning.
 func OpenFetchSession(ctx context.Context, config *Config, log *slog.Logger) (fetch.Session, error) {
 	if err := PrepareConfig(config); err != nil {
 		return nil, err
@@ -115,6 +115,9 @@ func OpenFetchSession(ctx context.Context, config *Config, log *slog.Logger) (fe
 		return nil, err
 	}
 	client.maxBody = fetchMaxBody
+	if err := verifyClient(ctx, client); err != nil {
+		return nil, err
+	}
 	return &fetchSession{client: client, config: config, log: log}, nil
 }
 

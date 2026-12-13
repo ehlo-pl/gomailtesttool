@@ -29,10 +29,10 @@ type rawSender struct {
 }
 
 // OpenSender returns a quiet sender that submits ready-made messages as the
-// mailbox of the configured credentials (or config.Mailbox with
-// impersonation rights). The message is sent with SendOnly unless
-// config.SaveToSent is set.
-func OpenSender(config *Config, log *slog.Logger) (send.Sender, error) {
+// mailbox of the configured credentials (config.Mailbox, when set, is only
+// sent as the X-AnchorMailbox routing hint; there is no impersonation). The message is sent with SendOnly unless
+// config.SaveToSent is set. The credentials are verified before returning.
+func OpenSender(ctx context.Context, config *Config, log *slog.Logger) (send.Sender, error) {
 	if err := PrepareConfig(config); err != nil {
 		return nil, err
 	}
@@ -41,6 +41,9 @@ func OpenSender(config *Config, log *slog.Logger) (send.Sender, error) {
 	}
 	client, err := NewEWSClient(config)
 	if err != nil {
+		return nil, err
+	}
+	if err := verifyClient(ctx, client); err != nil {
 		return nil, err
 	}
 	return &rawSender{client: client, config: config, log: log}, nil

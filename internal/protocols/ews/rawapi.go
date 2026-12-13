@@ -2,6 +2,7 @@ package ews
 
 import (
 	"bytes"
+	"context"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -60,6 +61,27 @@ func PrepareConfig(config *Config) error {
 		return fmt.Errorf("ews: unsupported auth method %q (NTLM, Basic, Bearer)", config.AuthMethod)
 	}
 	return nil
+}
+
+// Verify checks credentials and mailbox access with a GetFolder request on
+// the Inbox. It is what OpenSender and OpenFetchSession run before returning.
+func Verify(ctx context.Context, config *Config) error {
+	if err := PrepareConfig(config); err != nil {
+		return err
+	}
+	client, err := NewEWSClient(config)
+	if err != nil {
+		return err
+	}
+	return verifyClient(ctx, client)
+}
+
+func verifyClient(ctx context.Context, client *EWSClient) error {
+	resp, err := client.SendSOAP(ctx, getFolderSOAPBody)
+	if err != nil {
+		return fmt.Errorf("ews logon to %s: %w", client.EWSUrl(), err)
+	}
+	return checkResponse("GetFolder", resp)
 }
 
 // MailboxAddress returns the SMTP address the configured credentials act as:

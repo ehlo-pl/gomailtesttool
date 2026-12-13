@@ -32,6 +32,9 @@ func soapOK(inner string) string {
 func newFakeEWS(t *testing.T) *fakeEWS {
 	t.Helper()
 	f := &fakeEWS{t: t, handlers: map[string]func(string) string{}}
+	f.handlers["GetFolder"] = func(string) string {
+		return soapOK(`<m:GetFolderResponse><m:ResponseMessages><m:GetFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Folders><t:Folder><t:FolderId Id="inbox"/></t:Folder></m:Folders></m:GetFolderResponseMessage></m:ResponseMessages></m:GetFolderResponse>`)
+	}
 	f.srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		body := string(b)
@@ -53,10 +56,18 @@ func newFakeEWS(t *testing.T) *fakeEWS {
 
 func (f *fakeEWS) on(op string, h func(body string) string) { f.handlers[op] = h }
 
+// bodies returns the recorded request bodies, without the GetFolder logon
+// checks.
 func (f *fakeEWS) bodies() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]string(nil), f.requests...)
+	var out []string
+	for _, b := range f.requests {
+		if !strings.Contains(b, "<m:GetFolder>") {
+			out = append(out, b)
+		}
+	}
+	return out
 }
 
 // config returns a Basic-auth config pointing at the fake server.

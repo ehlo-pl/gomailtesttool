@@ -93,7 +93,7 @@ func TestLoadPlan_Invalid(t *testing.T) {
 	}{
 		{"no endpoints", "flows:\n  - name: a\n", "'endpoints:' must define"},
 		{"no flows", "endpoints:\n  relay: { protocol: smtp, host: h }\n", "'flows:' must list"},
-		{"unknown protocol", "endpoints:\n  x: { protocol: ews }\nflows:\n  - name: a\n", "unsupported protocol"},
+		{"unknown protocol", "endpoints:\n  x: { protocol: jmap }\nflows:\n  - name: a\n", "unsupported protocol"},
 		{"missing env", "endpoints:\n  x: { protocol: smtp, host: h, password: \"${TMF_NOT_SET_ANYWHERE}\" }\nflows:\n  - name: a\n", "TMF_NOT_SET_ANYWHERE is not set"},
 		{"bad name", base("  - name: \"bad name\"\n"), "'name' is required"},
 		{"unknown send endpoint", base("  - name: a\n    send: { endpoint: nope, from: a@example.com, to: b@example.com }\n    check: { endpoint: box }\n"), "send.endpoint \"nope\" is not defined"},
@@ -137,5 +137,36 @@ func TestParseDuration(t *testing.T) {
 				t.Errorf("ParseDuration(%q) = %v, %v; want %v, error %v", tt.in, got, err, tt.want, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestLoadPlan_EWS(t *testing.T) {
+	const y = `
+endpoints:
+  op1: { protocol: ews, host: mail.contoso.com, username: hyb-op1@contoso.com, password: x }
+  op2: { protocol: ews, host: mail.contoso.com, username: 'CONTOSO\hyb-op2', password: x, mailbox: hyb-op2@contoso.com }
+  op3: { protocol: ews, host: mail.contoso.com, username: 'CONTOSO\hyb-op3', password: x }
+flows:
+  - name: op1-to-op2
+    send:  { endpoint: op1, to: hyb-op2@contoso.com }
+    check: { endpoint: op2 }
+  - name: op2-to-op1
+    send:  { endpoint: op2, to: hyb-op1@contoso.com }
+    check: { endpoint: op1, folder: junkemail }
+`
+	plan, err := LoadPlan(writeConfig(t, y))
+	if err != nil {
+		t.Fatalf("LoadPlan() error = %v", err)
+	}
+	if got := plan.Flow("op1-to-op2").From; got != "hyb-op1@contoso.com" {
+		t.Errorf("from (UPN username) = %q", got)
+	}
+	if got := plan.Flow("op2-to-op1").From; got != "hyb-op2@contoso.com" {
+		t.Errorf("from (mailbox) = %q", got)
+	}
+
+	bad := strings.Replace(y, "send:  { endpoint: op1, to:", "send:  { endpoint: op3, to:", 1)
+	if _, err := LoadPlan(writeConfig(t, bad)); err == nil || !strings.Contains(err.Error(), "send.from") {
+		t.Errorf("DOMAIN\\user without from: err = %v, want send.from error", err)
 	}
 }

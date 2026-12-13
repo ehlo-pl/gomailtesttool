@@ -102,7 +102,7 @@ func TestSendRaw(t *testing.T) {
 	f.on("CreateItem", func(string) string {
 		return soapOK(`<m:CreateItemResponse><m:ResponseMessages><m:CreateItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items/></m:CreateItemResponseMessage></m:ResponseMessages></m:CreateItemResponse>`)
 	})
-	s, err := OpenSender(f.config(), nil)
+	s, err := OpenSender(context.Background(), f.config(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestSendRawError(t *testing.T) {
 	})
 	cfg := f.config()
 	cfg.SaveToSent = true
-	s, err := OpenSender(cfg, nil)
+	s, err := OpenSender(context.Background(), cfg, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,5 +241,18 @@ func TestFetchRawFindError(t *testing.T) {
 	err = sess.Fetch(context.Background(), fetch.Criteria{Folder: "AAMkbogus"}, func(context.Context, fetch.RawMessage) error { return nil })
 	if err == nil || !strings.Contains(err.Error(), "ErrorFolderNotFound") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestOpenFetchSessionVerifies(t *testing.T) {
+	f := newFakeEWS(t)
+	f.on("GetFolder", func(string) string {
+		return soapOK(`<m:GetFolderResponse><m:ResponseMessages><m:GetFolderResponseMessage ResponseClass="Error"><m:MessageText>The specified object was not found in the store.</m:MessageText><m:ResponseCode>ErrorNonExistentMailbox</m:ResponseCode></m:GetFolderResponseMessage></m:ResponseMessages></m:GetFolderResponse>`)
+	})
+	if _, err := OpenFetchSession(context.Background(), f.config(), nil); err == nil || !strings.Contains(err.Error(), "ErrorNonExistentMailbox") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := OpenSender(context.Background(), f.config(), nil); err == nil {
+		t.Fatal("sender opened despite failed logon")
 	}
 }
