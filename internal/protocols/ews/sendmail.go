@@ -115,16 +115,21 @@ func sendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 		fmt.Printf("Sending mail via EWS at https://%s:%d%s...\n\n", config.Host, config.Port, config.EWSPath)
 	}
 
-	if shouldWrite, _ := csvLogger.ShouldWriteHeader(); shouldWrite {
-		_ = csvLogger.WriteHeader([]string{
-			"Action", "Status", "Server", "Port", "Username",
-			"To", "Subject", "Response_Time_ms", "Error",
-		})
+	if csvLogger != nil {
+		if shouldWrite, _ := csvLogger.ShouldWriteHeader(); shouldWrite {
+			_ = csvLogger.WriteHeader([]string{
+				"Action", "Status", "Server", "Port", "Username",
+				"To", "Subject", "Response_Time_ms", "Error",
+			})
+		}
 	}
 
 	toStr := strings.Join(config.To, "; ")
 
 	writeRow := func(status string, elapsed int64, errStr string) {
+		if csvLogger == nil {
+			return
+		}
 		if logErr := csvLogger.WriteRow([]string{
 			config.Action, status, config.Host,
 			fmt.Sprintf("%d", config.Port), config.Username,

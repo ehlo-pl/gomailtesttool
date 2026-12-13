@@ -108,7 +108,7 @@ Missing or incorrect keys return `401 Unauthorized`:
 | `GET` | `/` | No | Lists available endpoints and their availability |
 | `POST` | `/smtp/sendmail` | Yes | Send email via SMTP |
 | `POST` | `/msgraph/sendmail` | Yes | Send email via Microsoft Graph |
-| `POST` | `/ews/sendmail` | Yes | Not yet implemented (returns 501) |
+| `POST` | `/ews/sendmail` | Yes | Send email via EWS (on-premises Exchange / Exchange Online EWS) |
 | `POST` | `/mcp` | Yes | MCP (Streamable HTTP) endpoint exposing the sendmail tools; enabled by default (see [MCP](#mcp-model-context-protocol)) |
 
 ### GET /health
@@ -137,7 +137,7 @@ curl http://localhost:8080/
     {"method":"GET","path":"/health","description":"Health check (no API key required)","available":true},
     {"method":"POST","path":"/smtp/sendmail","description":"Send email via SMTP (X-API-Key required)","available":true},
     {"method":"POST","path":"/msgraph/sendmail","description":"Send email via Microsoft Graph (X-API-Key required)","available":false},
-    {"method":"POST","path":"/ews/sendmail","description":"Send email via EWS — not yet implemented","available":false},
+    {"method":"POST","path":"/ews/sendmail","description":"Send email via EWS (X-API-Key required)","available":false},
     {"method":"POST","path":"/mcp","description":"MCP (Streamable HTTP) endpoint exposing the sendmail tools (X-API-Key required)","available":true}
   ]
 }
@@ -270,6 +270,50 @@ curl -X POST http://localhost:8080/msgraph/sendmail \
 | `MSGRAPHMAILBOX` | Mailbox to send from (e.g., `sender@example.com`) |
 | `MSGRAPHPROXY` | HTTP/HTTPS proxy URL |
 
+### POST /ews/sendmail
+
+Send an email via Exchange Web Services (`CreateItem`). EWS credentials are taken from the `EWS*` environment variables (or the `ews` section of `--config`) at server startup; they are validated as for `gomailtest ews testauth`, and the endpoint returns `503` when they are missing or invalid.
+
+The message is sent as the authenticated EWS user, so there is no `from` field. Attachments, templates and custom headers are not supported. EWS sendmail carries only To and Cc recipients, so a non-empty `bcc` is rejected with `400` instead of being silently dropped. Set `EWSSAVETOSENT=true` to keep a copy in Sent Items.
+
+**Request body:**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `to` | `[]string` | Yes | List of TO recipient addresses |
+| `cc` | `[]string` | No | List of CC recipient addresses |
+| `subject` | `string` | Yes | Email subject |
+| `body` | `string` | No | Plain-text email body |
+| `bodyHTML` | `string` | No | HTML email body (takes precedence over `body` if both provided) |
+
+**Example:**
+
+```bash
+curl -X POST http://localhost:8080/ews/sendmail \
+  -H "X-API-Key: mysecretkey" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "to": ["recipient@example.com"],
+    "subject": "Hello from EWS",
+    "body": "This is a test message"
+  }'
+```
+
+**EWS environment variables used at startup:**
+
+| Variable | Description |
+|----------|-------------|
+| `EWSHOST` | Exchange server hostname (required to enable endpoint) |
+| `EWSPORT` | Port (default `443`) |
+| `EWSUSERNAME` | `DOMAIN\user` for NTLM, email for Basic/Bearer (required) |
+| `EWSPASSWORD` | Password (NTLM/Basic) |
+| `EWSACCESSTOKEN` | OAuth2 Bearer token (alternative to password) |
+| `EWSAUTHMETHOD` | `NTLM`, `Basic`, `Bearer` or `auto` (default) |
+| `EWSPATH` | EWS endpoint path (default `/EWS/Exchange.asmx`) |
+| `EWSSAVETOSENT` | Save a copy in Sent Items (`true`/`false`) |
+| `EWSSKIPVERIFY` | Skip TLS certificate verification (`true`/`false`) |
+| `EWSPROXY` | HTTP/HTTPS proxy URL |
+
 ## Response Format
 
 All endpoints return a JSON object:
@@ -289,9 +333,8 @@ On error:
 | `200` | Success |
 | `400` | Invalid request (bad JSON, missing required field, invalid email address) |
 | `401` | Missing or invalid `X-API-Key` |
-| `501` | Endpoint not implemented (EWS) |
 | `503` | Backend not configured (required env vars not set at startup) |
-| `500` | Internal error (SMTP or MS Graph send failed) |
+| `500` | Internal error (SMTP, MS Graph or EWS send failed) |
 
 ## PowerShell Examples
 
@@ -333,6 +376,7 @@ In `--mcp-stdio` mode no HTTP server is started, `--api-key` is not required, an
 |------|---------|-----------|
 | `smtp_sendmail` | SMTP | `to` (required), `cc`, `bcc`, `from`, `subject` (required), `body`, `priority` — see [POST /smtp/sendmail](#post-smtpsendmail) |
 | `msgraph_sendmail` | Microsoft Graph | `to`/`cc`/`bcc` (at least one), `subject` (required), `body`, `bodyHTML`, `priority` — see [POST /msgraph/sendmail](#post-msgraphsendmail). Attachments are not supported. |
+| `ews_sendmail` | EWS | `to` (required), `cc`, `subject` (required), `body`, `bodyHTML` — see [POST /ews/sendmail](#post-ewssendmail). Sent as the authenticated EWS user; `bcc` and attachments are not supported. |
 | `list_backends` | — | none; reports which backends are configured and available |
 
 A tool call against an unconfigured backend returns an error result (mirroring the REST `503`), rather than the tool being hidden.
@@ -369,7 +413,7 @@ Run the server as a subprocess with credentials in its environment. Example MCP 
 }
 ```
 
-For Claude Code you can register the same command with `claude mcp add gomailtest -- gomailtest serve --mcp-stdio` (supply the `SMTP*`/`MSGRAPH*` environment variables to the process).
+For Claude Code you can register the same command with `claude mcp add gomailtest -- gomailtest serve --mcp-stdio` (supply the `SMTP*`/`MSGRAPH*`/`EWS*` environment variables to the process).
 
 ## Related Documentation
 

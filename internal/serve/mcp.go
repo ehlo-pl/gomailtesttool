@@ -12,7 +12,7 @@ import (
 
 // newMCPServer builds an MCP server that exposes the same sendmail capabilities
 // as the REST endpoints. The tools reuse the transport-agnostic send core
-// (sendSMTP / sendMsgraph), so validation, credential handling, and the
+// (sendSMTP / sendMsgraph / sendEWS), so validation, credential handling, and the
 // no-attachments restriction match the HTTP handlers exactly.
 //
 // Tools are always registered even when their backend is unconfigured; a call
@@ -36,8 +36,13 @@ func (s *Server) newMCPServer() *mcp.Server {
 	}, s.mcpMsgraphSendMail)
 
 	mcp.AddTool(srv, &mcp.Tool{
+		Name:        "ews_sendmail",
+		Description: "Send an email via Exchange Web Services (on-premises Exchange or Exchange Online EWS) using the server's configured EWS credentials. The message is sent as the authenticated EWS user; only to and cc recipients are supported (no bcc, no attachments).",
+	}, s.mcpEWSSendMail)
+
+	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "list_backends",
-		Description: "Report which send backends (SMTP, Microsoft Graph) are configured and available on this server.",
+		Description: "Report which send backends (SMTP, Microsoft Graph, EWS) are configured and available on this server.",
 	}, s.mcpListBackends)
 
 	return srv
@@ -62,13 +67,21 @@ func (s *Server) mcpMsgraphSendMail(ctx context.Context, _ *mcp.CallToolRequest,
 	return toolText("Email sent via Microsoft Graph."), nil, nil
 }
 
+// mcpEWSSendMail is the ews_sendmail tool handler.
+func (s *Server) mcpEWSSendMail(ctx context.Context, _ *mcp.CallToolRequest, req ewsSendRequest) (*mcp.CallToolResult, any, error) {
+	if se := s.sendEWS(ctx, req, nil); se != nil {
+		return toolError(se.msg), nil, nil
+	}
+	return toolText("Email sent via EWS."), nil, nil
+}
+
 // mcpListBackends is the list_backends tool handler. It takes no arguments.
 func (s *Server) mcpListBackends(_ context.Context, _ *mcp.CallToolRequest, _ any) (*mcp.CallToolResult, any, error) {
 	smtpAvailable := s.smtpBase != nil
 	graphAvailable := s.msgraphBase != nil && s.graphClient != nil
 	msg := fmt.Sprintf(
-		"gomailtest serve (version %s)\nBackends:\n- smtp_sendmail: %s\n- msgraph_sendmail: %s",
-		version.Get(), availability(smtpAvailable), availability(graphAvailable),
+		"gomailtest serve (version %s)\nBackends:\n- smtp_sendmail: %s\n- msgraph_sendmail: %s\n- ews_sendmail: %s",
+		version.Get(), availability(smtpAvailable), availability(graphAvailable), availability(s.ewsBase != nil),
 	)
 	return toolText(msg), nil, nil
 }

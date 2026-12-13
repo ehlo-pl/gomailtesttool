@@ -14,6 +14,7 @@ import (
 	msgraphsdk "github.com/microsoftgraph/msgraph-sdk-go"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/version"
+	"github.com/ehlo-pl/gomailtesttool/internal/protocols/ews"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/msgraph"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/smtp"
 )
@@ -24,17 +25,19 @@ type Server struct {
 	smtpBase    *smtp.Config                     // nil when SMTP env vars are absent
 	msgraphBase *msgraph.Config                  // nil when MSGRAPH env vars are absent
 	graphClient *msgraphsdk.GraphServiceClient   // nil when msgraphBase is nil
+	ewsBase     *ews.Config                      // nil when EWS env vars are absent
 	logger      *slog.Logger
 }
 
-// New creates a Server. smtpBase and msgraphBase may be nil when the
+// New creates a Server. smtpBase, msgraphBase and ewsBase may be nil when the
 // corresponding credentials were not configured at startup.
-func New(cfg *Config, smtpBase *smtp.Config, msgraphBase *msgraph.Config, graphClient *msgraphsdk.GraphServiceClient, logger *slog.Logger) *Server {
+func New(cfg *Config, smtpBase *smtp.Config, msgraphBase *msgraph.Config, graphClient *msgraphsdk.GraphServiceClient, ewsBase *ews.Config, logger *slog.Logger) *Server {
 	return &Server{
 		config:      cfg,
 		smtpBase:    smtpBase,
 		msgraphBase: msgraphBase,
 		graphClient: graphClient,
+		ewsBase:     ewsBase,
 		logger:      logger,
 	}
 }
@@ -138,7 +141,7 @@ func (s *Server) handleSummary(w http.ResponseWriter, r *http.Request) {
 			{Method: "GET", Path: "/health", Description: "Health check (no API key required)", Available: true},
 			{Method: "POST", Path: "/smtp/sendmail", Description: "Send email via SMTP (X-API-Key required)", Available: s.smtpBase != nil},
 			{Method: "POST", Path: "/msgraph/sendmail", Description: "Send email via Microsoft Graph (X-API-Key required)", Available: s.msgraphBase != nil && s.graphClient != nil},
-			{Method: "POST", Path: "/ews/sendmail", Description: "Send email via EWS — not yet implemented", Available: false},
+			{Method: "POST", Path: "/ews/sendmail", Description: "Send email via EWS (X-API-Key required)", Available: s.ewsBase != nil},
 			{Method: "POST", Path: "/mcp", Description: "MCP (Streamable HTTP) endpoint exposing the sendmail tools (X-API-Key required)", Available: s.config.EnableMCP},
 		},
 	})

@@ -7,6 +7,7 @@ import (
 
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/validation"
+	"github.com/ehlo-pl/gomailtesttool/internal/protocols/ews"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/msgraph"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/smtp"
 )
@@ -174,6 +175,65 @@ func (s *Server) sendMsgraph(ctx context.Context, req msgraphSendRequest, csvLog
 
 	if err := msgraph.SendEmail(sendCtx, s.graphClient, cfg.Mailbox, req.To, req.Cc, req.Bcc, req.Subject, req.Body, req.BodyHTML, nil, &cfg, csvLogger); err != nil {
 		s.logger.Error("Graph sendmail failed", "error", err)
+		return internalError(err.Error())
+	}
+	return nil
+}
+
+// sendEWS validates req against the server's EWS base config and sends the
+// message via EWS CreateItem. Transport-agnostic; csvLogger may be nil.
+//
+// Like the Graph path it carries message content only: attachments, templates
+// and custom headers are never taken from the request (or from the server's
+// EWS* content env vars), and the message is sent as the authenticated EWS
+// user. EWS CreateItem as implemented here carries only To and Cc, so a
+// non-empty bcc is rejected rather than silently dropped.
+func (s *Server) sendEWS(ctx context.Context, req ewsSendRequest, csvLogger logger.Logger) *sendError {
+	if s.ewsBase == nil {
+		return unavailable("EWS not configured (set EWSHOST, EWSUSERNAME and EWSPASSWORD or EWSACCESSTOKEN)")
+	}
+
+	if len(req.To) == 0 {
+		return badRequest("to is required")
+	}
+	if req.Subject == "" {
+		return badRequest("subject is required")
+	}
+	if len(req.Bcc) > 0 {
+		return badRequest("bcc is not supported by EWS sendmail (use to or cc)")
+	}
+	for _, list := range [][]string{req.To, req.Cc} {
+		for _, addr := range list {
+			if err := validation.ValidateEmail(addr); err != nil {
+				return badRequest("invalid recipient address " + addr + ": " + err.Error())
+			}
+		}
+	}
+
+	// Clone base config (connection, auth, TLS, proxy, save-to-sent) and
+	// overlay request content. Content-bearing base fields are cleared so a
+	// server-side EWSTEMPLATE/EWSATTACHMENTS/EWSMESSAGEID cannot leak into
+	// every message sent through the API.
+	cfg := *s.ewsBase
+	cfg.Action = ews.ActionSendMail
+	cfg.To = req.To
+	cfg.Cc = req.Cc
+	cfg.Bcc = nil
+	cfg.Subject = sanitizeEmailSubjectInput(req.Subject)
+	cfg.Body = sanitizeEmailBodyInput(req.Body)
+	cfg.BodyHTML = req.BodyHTML
+	cfg.Template = ""
+	cfg.TemplateVars = nil
+	cfg.AttachmentFiles = nil
+	cfg.InlineAttachmentFiles = nil
+	cfg.Headers = nil
+	cfg.MessageID = ""
+
+	sendCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+
+	if err := ews.SendMail(sendCtx, &cfg, csvLogger, s.logger); err != nil {
+		s.logger.Error("EWS sendmail failed", "error", err)
 		return internalError(err.Error())
 	}
 	return nil
