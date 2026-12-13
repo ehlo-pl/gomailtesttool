@@ -109,6 +109,7 @@ Missing or incorrect keys return `401 Unauthorized`:
 | `POST` | `/smtp/sendmail` | Yes | Send email via SMTP |
 | `POST` | `/msgraph/sendmail` | Yes | Send email via Microsoft Graph |
 | `POST` | `/ews/sendmail` | Yes | Send email via EWS (on-premises Exchange / Exchange Online EWS) |
+| `POST` | `/gmail/sendmail` | Yes | Send email via the Gmail API (Google Workspace) |
 | `POST` | `/mcp` | Yes | MCP (Streamable HTTP) endpoint exposing the sendmail tools; enabled by default (see [MCP](#mcp-model-context-protocol)) |
 
 ### GET /health
@@ -138,6 +139,7 @@ curl http://localhost:8080/
     {"method":"POST","path":"/smtp/sendmail","description":"Send email via SMTP (X-API-Key required)","available":true},
     {"method":"POST","path":"/msgraph/sendmail","description":"Send email via Microsoft Graph (X-API-Key required)","available":false},
     {"method":"POST","path":"/ews/sendmail","description":"Send email via EWS (X-API-Key required)","available":false},
+    {"method":"POST","path":"/gmail/sendmail","description":"Send email via the Gmail API (X-API-Key required)","available":false},
     {"method":"POST","path":"/mcp","description":"MCP (Streamable HTTP) endpoint exposing the sendmail tools (X-API-Key required)","available":true}
   ]
 }
@@ -314,6 +316,50 @@ curl -X POST http://localhost:8080/ews/sendmail \
 | `EWSSKIPVERIFY` | Skip TLS certificate verification (`true`/`false`) |
 | `EWSPROXY` | HTTP/HTTPS proxy URL |
 
+### POST /gmail/sendmail
+
+Send an email via the Gmail API. Gmail credentials are taken from the `GMAIL*` environment variables (or the `gmail` section of `--config`) at server startup. Use a service account with domain-wide delegation (`GMAILCREDENTIALS` + `GMAILMAILBOX`) or a pre-obtained token (`GMAILBEARERTOKEN`). The interactive OAuth flow (`GMAILOAUTH`) needs a browser sign-in, so `serve` does not support it and the endpoint returns `503`. See [gmail.md](gmail.md) for service-account setup.
+
+The message is sent as the configured mailbox, so there is no `from` field. Attachments, templates and custom headers are not supported. The service account's domain-wide delegation must include the `gmail.send` scope.
+
+**Request body:**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `to` | `[]string` | Yes* | List of TO recipient addresses |
+| `cc` | `[]string` | No | List of CC recipient addresses |
+| `bcc` | `[]string` | No | List of BCC recipient addresses |
+| `subject` | `string` | Yes | Email subject |
+| `body` | `string` | No | Plain-text email body |
+| `bodyHTML` | `string` | No | HTML email body (sent with `body` as `multipart/alternative` when both are given) |
+| `priority` | `string` | No | `high`, `normal`, `low` (default: `normal`) |
+
+\* At least one of `to`, `cc`, or `bcc` is required.
+
+**Example:**
+
+```bash
+curl -X POST http://localhost:8080/gmail/sendmail \
+  -H "X-API-Key: mysecretkey" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "to": ["recipient@example.com"],
+    "subject": "Hello from Gmail",
+    "body": "This is a test message"
+  }'
+```
+
+**Gmail environment variables used at startup:**
+
+| Variable | Description |
+|----------|-------------|
+| `GMAILCREDENTIALS` | Path to the service-account JSON key (domain-wide delegation) |
+| `GMAILMAILBOX` | Mailbox to send as (required with `GMAILCREDENTIALS`) |
+| `GMAILBEARERTOKEN` | Pre-obtained OAuth2 access token (alternative to `GMAILCREDENTIALS`) |
+| `GMAILSCOPE` | Scope override (default `gmail.send`) |
+| `GMAILPROXY` | HTTP/HTTPS proxy URL |
+| `GMAILMAXRETRIES` / `GMAILRETRYDELAY` | Retry settings for 429/5xx responses |
+
 ## Response Format
 
 All endpoints return a JSON object:
@@ -334,7 +380,7 @@ On error:
 | `400` | Invalid request (bad JSON, missing required field, invalid email address) |
 | `401` | Missing or invalid `X-API-Key` |
 | `503` | Backend not configured (required env vars not set at startup) |
-| `500` | Internal error (SMTP, MS Graph or EWS send failed) |
+| `500` | Internal error (SMTP, MS Graph, EWS or Gmail send failed) |
 
 ## PowerShell Examples
 
@@ -377,6 +423,7 @@ In `--mcp-stdio` mode no HTTP server is started, `--api-key` is not required, an
 | `smtp_sendmail` | SMTP | `to` (required), `cc`, `bcc`, `from`, `subject` (required), `body`, `priority` — see [POST /smtp/sendmail](#post-smtpsendmail) |
 | `msgraph_sendmail` | Microsoft Graph | `to`/`cc`/`bcc` (at least one), `subject` (required), `body`, `bodyHTML`, `priority` — see [POST /msgraph/sendmail](#post-msgraphsendmail). Attachments are not supported. |
 | `ews_sendmail` | EWS | `to` (required), `cc`, `subject` (required), `body`, `bodyHTML` — see [POST /ews/sendmail](#post-ewssendmail). Sent as the authenticated EWS user; `bcc` and attachments are not supported. |
+| `gmail_sendmail` | Gmail | `to`/`cc`/`bcc` (at least one), `subject` (required), `body`, `bodyHTML`, `priority` — see [POST /gmail/sendmail](#post-gmailsendmail). Sent as the configured mailbox; attachments are not supported. |
 | `list_backends` | — | none; reports which backends are configured and available |
 
 A tool call against an unconfigured backend returns an error result (mirroring the REST `503`), rather than the tool being hidden.
@@ -413,7 +460,7 @@ Run the server as a subprocess with credentials in its environment. Example MCP 
 }
 ```
 
-For Claude Code you can register the same command with `claude mcp add gomailtest -- gomailtest serve --mcp-stdio` (supply the `SMTP*`/`MSGRAPH*`/`EWS*` environment variables to the process).
+For Claude Code you can register the same command with `claude mcp add gomailtest -- gomailtest serve --mcp-stdio` (supply the `SMTP*`/`MSGRAPH*`/`EWS*`/`GMAIL*` environment variables to the process).
 
 ## Related Documentation
 

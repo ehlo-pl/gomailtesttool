@@ -8,6 +8,7 @@ import (
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/validation"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/ews"
+	"github.com/ehlo-pl/gomailtesttool/internal/protocols/gmail"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/msgraph"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/smtp"
 )
@@ -234,6 +235,68 @@ func (s *Server) sendEWS(ctx context.Context, req ewsSendRequest, csvLogger logg
 
 	if err := ews.SendMail(sendCtx, &cfg, csvLogger, s.logger); err != nil {
 		s.logger.Error("EWS sendmail failed", "error", err)
+		return internalError(err.Error())
+	}
+	return nil
+}
+
+// sendGmail validates req against the server's Gmail base config and sends the
+// message via the Gmail API as the configured mailbox. Transport-agnostic;
+// csvLogger may be nil.
+//
+// Only message content comes from the request. Attachments, templates and
+// custom headers are never taken from the request, and any set in the server's
+// GMAIL* content env vars are cleared so they cannot leak into every message.
+func (s *Server) sendGmail(ctx context.Context, req gmailSendRequest, csvLogger logger.Logger) *sendError {
+	if s.gmailBase == nil {
+		return unavailable("Gmail not configured (set GMAILCREDENTIALS and GMAILMAILBOX, or GMAILBEARERTOKEN)")
+	}
+
+	if len(req.To) == 0 && len(req.Cc) == 0 && len(req.Bcc) == 0 {
+		return badRequest("at least one recipient is required (to, cc, or bcc)")
+	}
+	if req.Subject == "" {
+		return badRequest("subject is required")
+	}
+	for _, list := range [][]string{req.To, req.Cc, req.Bcc} {
+		for _, addr := range list {
+			if err := validation.ValidateEmail(addr); err != nil {
+				return badRequest("invalid recipient address " + addr + ": " + err.Error())
+			}
+		}
+	}
+	if req.Priority != "" && !validPriority(req.Priority) {
+		return badRequest("invalid priority: " + req.Priority + " (must be one of: high, normal, low)")
+	}
+
+	if s.gmailSvc == nil {
+		return unavailable("Gmail client not initialised (check auth credentials)")
+	}
+
+	cfg := *s.gmailBase
+	cfg.Action = gmail.ActionSendMail
+	cfg.To = req.To
+	cfg.Cc = req.Cc
+	cfg.Bcc = req.Bcc
+	cfg.Subject = sanitizeEmailSubjectInput(req.Subject)
+	cfg.Body = sanitizeEmailBodyInput(req.Body)
+	cfg.BodyHTML = req.BodyHTML
+	cfg.Priority = "normal"
+	if req.Priority != "" {
+		cfg.Priority = strings.ToLower(req.Priority)
+	}
+	cfg.Template = ""
+	cfg.TemplateVars = nil
+	cfg.RawEML = nil
+	cfg.AttachmentFiles = nil
+	cfg.InlineAttachmentFiles = nil
+	cfg.Headers = nil
+
+	sendCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+
+	if err := gmail.SendEmail(sendCtx, s.gmailSvc, &cfg, csvLogger); err != nil {
+		s.logger.Error("Gmail sendmail failed", "error", err)
 		return internalError(err.Error())
 	}
 	return nil

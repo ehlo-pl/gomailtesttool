@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/version"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // newMCPServer builds an MCP server that exposes the same sendmail capabilities
 // as the REST endpoints. The tools reuse the transport-agnostic send core
-// (sendSMTP / sendMsgraph / sendEWS), so validation, credential handling, and the
+// (sendSMTP / sendMsgraph / sendEWS / sendGmail), so validation, credential handling, and the
 // no-attachments restriction match the HTTP handlers exactly.
 //
 // Tools are always registered even when their backend is unconfigured; a call
@@ -41,8 +41,13 @@ func (s *Server) newMCPServer() *mcp.Server {
 	}, s.mcpEWSSendMail)
 
 	mcp.AddTool(srv, &mcp.Tool{
+		Name:        "gmail_sendmail",
+		Description: "Send an email via the Gmail API (Google Workspace) using the server's configured Gmail credentials. The message is sent as the configured mailbox; attachments are not supported.",
+	}, s.mcpGmailSendMail)
+
+	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "list_backends",
-		Description: "Report which send backends (SMTP, Microsoft Graph, EWS) are configured and available on this server.",
+		Description: "Report which send backends (SMTP, Microsoft Graph, EWS, Gmail) are configured and available on this server.",
 	}, s.mcpListBackends)
 
 	return srv
@@ -75,13 +80,21 @@ func (s *Server) mcpEWSSendMail(ctx context.Context, _ *mcp.CallToolRequest, req
 	return toolText("Email sent via EWS."), nil, nil
 }
 
+// mcpGmailSendMail is the gmail_sendmail tool handler.
+func (s *Server) mcpGmailSendMail(ctx context.Context, _ *mcp.CallToolRequest, req gmailSendRequest) (*mcp.CallToolResult, any, error) {
+	if se := s.sendGmail(ctx, req, nil); se != nil {
+		return toolError(se.msg), nil, nil
+	}
+	return toolText("Email sent via Gmail."), nil, nil
+}
+
 // mcpListBackends is the list_backends tool handler. It takes no arguments.
 func (s *Server) mcpListBackends(_ context.Context, _ *mcp.CallToolRequest, _ any) (*mcp.CallToolResult, any, error) {
 	smtpAvailable := s.smtpBase != nil
 	graphAvailable := s.msgraphBase != nil && s.graphClient != nil
 	msg := fmt.Sprintf(
-		"gomailtest serve (version %s)\nBackends:\n- smtp_sendmail: %s\n- msgraph_sendmail: %s\n- ews_sendmail: %s",
-		version.Get(), availability(smtpAvailable), availability(graphAvailable), availability(s.ewsBase != nil),
+		"gomailtest serve (version %s)\nBackends:\n- smtp_sendmail: %s\n- msgraph_sendmail: %s\n- ews_sendmail: %s\n- gmail_sendmail: %s",
+		version.Get(), availability(smtpAvailable), availability(graphAvailable), availability(s.ewsBase != nil), availability(s.gmailBase != nil && s.gmailSvc != nil),
 	)
 	return toolText(msg), nil, nil
 }

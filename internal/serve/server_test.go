@@ -13,10 +13,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/viper"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/ews"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/msgraph"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/smtp"
+	"github.com/spf13/viper"
 )
 
 // newTestServer builds a Server configured for unit tests.
@@ -27,6 +27,8 @@ func newTestServer(smtpBase *smtp.Config, msgraphBase *msgraph.Config) *Server {
 		msgraphBase,
 		nil, // graphClient — tests that need it set it manually
 		nil, // ewsBase — tests that need it set it manually
+		nil, // gmailBase — tests that need it set it manually
+		nil, // gmailSvc
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
 	)
 }
@@ -84,6 +86,7 @@ func serve(t *testing.T, srv *Server, method, path string, body any, apiKey stri
 	mux.HandleFunc("POST /smtp/sendmail", srv.handleSMTPSendMail)
 	mux.HandleFunc("POST /msgraph/sendmail", srv.handleMsgraphSendMail)
 	mux.HandleFunc("POST /ews/sendmail", srv.handleEWSSendMail)
+	mux.HandleFunc("POST /gmail/sendmail", srv.handleGmailSendMail)
 	srv.apiKeyMiddleware(mux).ServeHTTP(rr, req)
 	return rr
 }

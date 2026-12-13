@@ -10,34 +10,40 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
-	msgraphsdk "github.com/microsoftgraph/msgraph-sdk-go"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/version"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/ews"
+	"github.com/ehlo-pl/gomailtesttool/internal/protocols/gmail"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/msgraph"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/smtp"
+	msgraphsdk "github.com/microsoftgraph/msgraph-sdk-go"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	gmailapi "google.golang.org/api/gmail/v1"
 )
 
 // Server holds shared state for the HTTP serve command.
 type Server struct {
 	config      *Config
-	smtpBase    *smtp.Config                     // nil when SMTP env vars are absent
-	msgraphBase *msgraph.Config                  // nil when MSGRAPH env vars are absent
-	graphClient *msgraphsdk.GraphServiceClient   // nil when msgraphBase is nil
-	ewsBase     *ews.Config                      // nil when EWS env vars are absent
+	smtpBase    *smtp.Config                   // nil when SMTP env vars are absent
+	msgraphBase *msgraph.Config                // nil when MSGRAPH env vars are absent
+	graphClient *msgraphsdk.GraphServiceClient // nil when msgraphBase is nil
+	ewsBase     *ews.Config                    // nil when EWS env vars are absent
+	gmailBase   *gmail.Config                  // nil when GMAIL env vars are absent
+	gmailSvc    *gmailapi.Service              // nil when gmailBase is nil
 	logger      *slog.Logger
 }
 
-// New creates a Server. smtpBase, msgraphBase and ewsBase may be nil when the
-// corresponding credentials were not configured at startup.
-func New(cfg *Config, smtpBase *smtp.Config, msgraphBase *msgraph.Config, graphClient *msgraphsdk.GraphServiceClient, ewsBase *ews.Config, logger *slog.Logger) *Server {
+// New creates a Server. smtpBase, msgraphBase, ewsBase and gmailBase may be nil
+// when the corresponding credentials were not configured at startup.
+func New(cfg *Config, smtpBase *smtp.Config, msgraphBase *msgraph.Config, graphClient *msgraphsdk.GraphServiceClient, ewsBase *ews.Config, gmailBase *gmail.Config, gmailSvc *gmailapi.Service, logger *slog.Logger) *Server {
 	return &Server{
 		config:      cfg,
 		smtpBase:    smtpBase,
 		msgraphBase: msgraphBase,
 		graphClient: graphClient,
 		ewsBase:     ewsBase,
+		gmailBase:   gmailBase,
+		gmailSvc:    gmailSvc,
 		logger:      logger,
 	}
 }
@@ -84,6 +90,7 @@ func (s *Server) handler() http.Handler {
 	mux.HandleFunc("POST /smtp/sendmail", s.handleSMTPSendMail)
 	mux.HandleFunc("POST /msgraph/sendmail", s.handleMsgraphSendMail)
 	mux.HandleFunc("POST /ews/sendmail", s.handleEWSSendMail)
+	mux.HandleFunc("POST /gmail/sendmail", s.handleGmailSendMail)
 
 	// Mount the MCP server over Streamable HTTP alongside the REST API. The
 	// methods are registered explicitly (POST send, GET SSE stream, DELETE
@@ -142,6 +149,7 @@ func (s *Server) handleSummary(w http.ResponseWriter, r *http.Request) {
 			{Method: "POST", Path: "/smtp/sendmail", Description: "Send email via SMTP (X-API-Key required)", Available: s.smtpBase != nil},
 			{Method: "POST", Path: "/msgraph/sendmail", Description: "Send email via Microsoft Graph (X-API-Key required)", Available: s.msgraphBase != nil && s.graphClient != nil},
 			{Method: "POST", Path: "/ews/sendmail", Description: "Send email via EWS (X-API-Key required)", Available: s.ewsBase != nil},
+			{Method: "POST", Path: "/gmail/sendmail", Description: "Send email via the Gmail API (X-API-Key required)", Available: s.gmailBase != nil && s.gmailSvc != nil},
 			{Method: "POST", Path: "/mcp", Description: "MCP (Streamable HTTP) endpoint exposing the sendmail tools (X-API-Key required)", Available: s.config.EnableMCP},
 		},
 	})
