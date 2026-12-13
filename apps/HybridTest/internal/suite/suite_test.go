@@ -388,8 +388,8 @@ func TestFreeBusy(t *testing.T) {
 	c := &clock{t: time.Date(2026, 12, 14, 9, 17, 0, 0, time.UTC)}
 	p := testPlan(t)
 	f := newFake(p, c)
-	f.fbDetail["cl1@contoso.com>op1@contoso.com"] = true            // LimitedDetails as expected
-	f.fbFails["op1@contoso.com>cl1@contoso.com"] = 1                // first attempt fails, then AvailabilityOnly
+	f.fbDetail["cl1@contoso.com>op1@contoso.com"] = true                   // LimitedDetails as expected
+	f.fbFails["op1@contoso.com>cl1@contoso.com"] = 1                       // first attempt fails, then AvailabilityOnly
 	f.fbError["op2@contoso.com>op1@contoso.com"] = "ErrorNoFreeBusyAccess" // baseline broken
 	res := byID(runner(p, f, c, "freebusy").Run(context.Background()))
 	if r := res["freebusy.cl1-sees-op1"]; r.Status != Pass || r.Evidence["detail_level"] != config.DetailLimitedDetails {
