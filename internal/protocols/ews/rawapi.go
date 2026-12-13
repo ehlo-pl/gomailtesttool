@@ -17,7 +17,8 @@ import (
 
 // PrepareConfig checks the settings needed by the quiet API (host, port and
 // credentials) and resolves AuthMethod "auto" the same way the CLI does. It
-// prints nothing, unlike the CLI's validateConfiguration.
+// prints nothing, unlike the CLI's validateConfiguration. Callers that need
+// silence must leave VerboseMode off (it traces requests to stdout).
 func PrepareConfig(config *Config) error {
 	if config == nil {
 		return errors.New("ews: config is required")
@@ -58,8 +59,6 @@ func PrepareConfig(config *Config) error {
 	default:
 		return fmt.Errorf("ews: unsupported auth method %q (NTLM, Basic, Bearer)", config.AuthMethod)
 	}
-	// The quiet API must not print request traces to stdout.
-	config.VerboseMode = false
 	return nil
 }
 
