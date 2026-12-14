@@ -187,7 +187,14 @@ func queryFreeBusy(ctx context.Context, r *Runner, res *Result, q fbQuery, s *se
 			res.step("%s", last)
 			continue
 		}
-		judgeFreeBusy(r, res, q, s, av, hits[0])
+		hit := hits[0]
+		for _, h := range hits { // the seed itself, when its subject is visible
+			if strings.EqualFold(h.Subject, s.subject) {
+				hit = h
+				break
+			}
+		}
+		judgeFreeBusy(r, res, q, s, av, hit)
 		return
 	}
 	res.set(Fail, "%s", last)

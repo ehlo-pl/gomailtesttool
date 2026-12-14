@@ -303,7 +303,7 @@ func (c *graphCalendar) DeleteSeed(ctx context.Context, id string) error {
 }
 
 func (c *graphCalendar) Availability(ctx context.Context, targets []string, start, end time.Time) ([]suite.Availability, error) {
-	res, err := c.cal.QuerySchedule(ctx, targets, start, end, 30)
+	res, err := c.cal.QuerySchedule(ctx, targets, start, end, int(graphInterval/time.Minute))
 	if err != nil {
 		return nil, err
 	}
@@ -313,7 +313,36 @@ func (c *graphCalendar) Availability(ctx context.Context, targets []string, star
 		for _, e := range r.Items {
 			a.Events = append(a.Events, suite.Event{Start: e.Start, End: e.End, Status: normStatus(e.Status), Subject: e.Subject})
 		}
+		if len(a.Events) == 0 && r.OK {
+			// Some answers (notably cross-premises) carry only the merged
+			// availabilityView string.
+			a.Events = viewEvents(r.AvailabilityView, start, graphInterval)
+		}
 		out = append(out, a)
 	}
 	return out, nil
+}
+
+const graphInterval = 30 * time.Minute
+
+// viewStatus maps the digits of a Graph availabilityView.
+var viewStatus = map[rune]string{'1': "tentative", '2': "busy", '3': "oof", '4': "workingelsewhere"}
+
+// viewEvents turns an availabilityView ("0022000", one digit per interval
+// from start) into events; free intervals are left out.
+func viewEvents(view string, start time.Time, interval time.Duration) []suite.Event {
+	var out []suite.Event
+	for i, c := range view {
+		st, ok := viewStatus[c]
+		if !ok {
+			continue
+		}
+		s := start.Add(time.Duration(i) * interval)
+		if n := len(out); n > 0 && out[n-1].Status == st && out[n-1].End.Equal(s) {
+			out[n-1].End = s.Add(interval)
+			continue
+		}
+		out = append(out, suite.Event{Start: s, End: s.Add(interval), Status: st})
+	}
+	return out
 }

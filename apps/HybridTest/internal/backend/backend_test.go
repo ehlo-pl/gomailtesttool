@@ -296,3 +296,17 @@ func TestBackendLogonFailure(t *testing.T) {
 		t.Fatalf("err = %v, want a 401", err)
 	}
 }
+
+func TestViewEvents(t *testing.T) {
+	start := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
+	evs := viewEvents("0221x3", start, 30*time.Minute)
+	if len(evs) != 3 {
+		t.Fatalf("events = %+v", evs)
+	}
+	if evs[0].Status != "busy" || !evs[0].Start.Equal(start.Add(30*time.Minute)) || !evs[0].End.Equal(start.Add(90*time.Minute)) {
+		t.Errorf("busy block = %+v", evs[0])
+	}
+	if evs[1].Status != "tentative" || evs[2].Status != "oof" || !evs[2].Start.Equal(start.Add(150*time.Minute)) {
+		t.Errorf("events = %+v", evs)
+	}
+}
