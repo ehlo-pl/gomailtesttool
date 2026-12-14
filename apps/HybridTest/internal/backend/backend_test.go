@@ -40,6 +40,10 @@ type fakeItem struct {
 	mime                   []byte
 	start, end             time.Time // calendar items
 	calendar               bool
+	// meetings: the organizer's item lists the attendee and its response;
+	// the attendee's copy points to the organizer's item.
+	attendee, response string
+	orgItem            string
 }
 
 func soap(inner string) string {
@@ -60,6 +64,8 @@ var (
 	reEnd     = reTag("End")
 	reAddress = reTag("Address")
 	reADMbx   = regexp.MustCompile(`<a:Mailbox>([^<]+)</a:Mailbox>`)
+	reRefID   = regexp.MustCompile(`<t:ReferenceItemId Id="([^"]+)"`)
+	reEmail   = reTag("EmailAddress")
 )
 
 func newFakeExchange(t *testing.T) *fakeExchange {
@@ -106,10 +112,37 @@ func (f *fakeExchange) serve(w http.ResponseWriter, r *http.Request) {
 	case strings.Contains(body, "<m:CreateItem") && strings.Contains(body, "<t:MimeContent"):
 		f.deliver(user, firstMatch(reMIME, body))
 		_, _ = io.WriteString(w, okMsg("CreateItem", `<m:Items/>`))
+	case strings.Contains(body, "<m:CreateItem") && strings.Contains(body, "<t:AcceptItem>"):
+		att := f.items[firstMatch(reRefID, body)]
+		if att == nil || att.owner != strings.ToLower(user) || !strings.Contains(body, `MessageDisposition="SendAndSaveCopy"`) {
+			http.Error(w, "bad accept", http.StatusInternalServerError)
+			return
+		}
+		att.response = "Accept"
+		if org := f.items[att.orgItem]; org != nil {
+			org.response = "Accept"
+		}
+		_, _ = io.WriteString(w, okMsg("CreateItem", `<m:Items/>`))
 	case strings.Contains(body, "<m:CreateItem"):
-		id := f.add(&fakeItem{owner: user, folder: "calendar", calendar: true, subject: firstMatch(reSubject, body),
-			start: parseT(firstMatch(reStart, body)), end: parseT(firstMatch(reEnd, body))})
+		org := &fakeItem{owner: strings.ToLower(user), folder: "calendar", calendar: true, subject: firstMatch(reSubject, body),
+			start: parseT(firstMatch(reStart, body)), end: parseT(firstMatch(reEnd, body))}
+		id := f.add(org)
+		if att := firstMatch(reEmail, body); att != "" {
+			org.attendee, org.response = strings.ToLower(att), "NoResponseReceived"
+			cp := *org
+			cp.owner, cp.attendee, cp.response, cp.orgItem = org.attendee, "", "Tentative", id
+			f.add(&cp)
+		}
 		_, _ = io.WriteString(w, okMsg("CreateItem", `<m:Items><t:CalendarItem><t:ItemId Id="`+id+`" ChangeKey="ck"/></t:CalendarItem></m:Items>`))
+	case strings.Contains(body, "<m:FindItem") && strings.Contains(body, "<m:CalendarView"):
+		_, _ = io.WriteString(w, f.calendarView(user))
+	case strings.Contains(body, "<m:GetItem") && strings.Contains(body, "calendar:RequiredAttendees"):
+		it := f.items[firstMatch(reItemID, body)]
+		if it == nil {
+			http.Error(w, "no item", http.StatusInternalServerError)
+			return
+		}
+		_, _ = io.WriteString(w, okMsg("GetItem", `<m:Items><t:CalendarItem><t:RequiredAttendees><t:Attendee><t:Mailbox><t:EmailAddress>`+strings.ToUpper(it.attendee)+`</t:EmailAddress><t:RoutingType>SMTP</t:RoutingType></t:Mailbox><t:ResponseType>`+it.response+`</t:ResponseType></t:Attendee></t:RequiredAttendees></t:CalendarItem></m:Items>`))
 	case strings.Contains(body, "<m:FindItem"):
 		_, _ = io.WriteString(w, f.find(user, firstMatch(reFolder, body)))
 	case strings.Contains(body, "<m:GetItem"):
@@ -163,6 +196,22 @@ func (f *fakeExchange) find(user, folder string) string {
 			id, xmlText(it.subject), it.received.Format("2006-01-02T15:04:05Z"))
 	}
 	return okMsg("FindItem", `<m:RootFolder IndexedPagingOffset="0" TotalItemsInView="0" IncludesLastItemInRange="true"><t:Items>`+items.String()+`</t:Items></m:RootFolder>`)
+}
+
+func (f *fakeExchange) calendarView(user string) string {
+	var items strings.Builder
+	for id, it := range f.items {
+		if !it.calendar || it.owner != strings.ToLower(user) {
+			continue
+		}
+		resp := it.response
+		if it.attendee != "" {
+			resp = "Organizer"
+		}
+		fmt.Fprintf(&items, `<t:CalendarItem><t:ItemId Id="%s" ChangeKey="ck"/><t:Subject>%s</t:Subject><t:Start>%s</t:Start><t:End>%s</t:End><t:IsMeeting>%t</t:IsMeeting><t:MyResponseType>%s</t:MyResponseType></t:CalendarItem>`,
+			id, xmlText(it.subject), it.start.Format("2006-01-02T15:04:05Z"), it.end.Format("2006-01-02T15:04:05Z"), it.attendee != "" || it.orgItem != "", resp)
+	}
+	return okMsg("FindItem", `<m:RootFolder TotalItemsInView="0" IncludesLastItemInRange="true"><t:Items>`+items.String()+`</t:Items></m:RootFolder>`)
 }
 
 func (f *fakeExchange) availability(addrs [][]string) string {
@@ -252,6 +301,7 @@ func TestBackendEndToEndEWS(t *testing.T) {
 		"access.op2":            true,
 		"mailflow.op1-to-op2":   true,
 		"freebusy.op2-sees-op1": true,
+		"meetings.op1-invites-op2": true,
 	}
 	r := &suite.Runner{
 		Plan:    plan,
@@ -276,8 +326,8 @@ func TestBackendEndToEndEWS(t *testing.T) {
 	for id, it := range f.items {
 		t.Errorf("left behind: %s %+v", id, it.subject) // probe and seed must be deleted
 	}
-	if len(f.deleted) != 2 {
-		t.Errorf("deleted = %v, want the probe and the seed", f.deleted)
+	if len(f.deleted) != 4 {
+		t.Errorf("deleted = %v, want the probe, the seed and both meeting copies", f.deleted)
 	}
 	if len(f.autodReq) != 2 || f.autodReq[0] != "op1@contoso.com" || f.autodReq[1] != "op1@contoso.com" {
 		t.Errorf("autodiscover requests as %v, want op1 twice", f.autodReq)

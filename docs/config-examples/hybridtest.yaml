@@ -87,8 +87,14 @@ freebusy:
   attempts: 3         # free/busy is cached; retry before failing
   wait: 20s
 
+meetings:
+  offset: 50h         # first meeting starts this far ahead (next full hour + offset); one hour apart
+  duration: 30m
+  timeout: 15m        # each wait: invitation in the attendee's calendar, response at the organizer
+  poll: 30s
+
 discovery:
   cloud_host: outlook.office365.com
 
-# Suites to run when --suite is not given: discovery, access, mailflow, freebusy (default: all)
-suites: [discovery, access, mailflow, freebusy]
+# Suites to run when --suite is not given: discovery, access, mailflow, freebusy, meetings (default: all)
+suites: [discovery, access, mailflow, freebusy, meetings]

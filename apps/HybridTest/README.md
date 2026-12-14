@@ -21,11 +21,13 @@ design and the manual runbook.
 | access | `access.<mb>` | Logon to every mailbox (EWS GetFolder / Graph list messages / IMAP, POP3, Gmail logon) | Logon works |
 | mailflow | `mailflow.<from>-to-<to>` | A probe message is sent and looked for in Inbox **and** Junk Email of the target | Arrived in Inbox before `timeout`; on cross-premises routes `X-MS-Exchange-Organization-AuthAs` is `Internal` and the expected headers are present |
 | freebusy | `freebusy.<viewer>-sees-<owner>` | An appointment is created in the owner's calendar, the viewer asks for free/busy, the appointment is deleted | The slot is Busy; on cross-premises tests the detail level matches `expect.freebusy_detail` |
+| meetings | `meetings.<organizer>-invites-<attendee>` | The organizer sends a meeting invitation; the attendee finds it in its calendar and accepts; the organizer reads the attendee's response | The invitation appears in the attendee's calendar at the right time and the acceptance is recorded at the organizer, each within `meetings.timeout` |
 
 Routes generated from `mailboxes:`:
 
 - **hybrid (cross-premises)**: every on-premises mailbox → first cloud mailbox,
-  every cloud mailbox → first on-premises mailbox; free/busy in both directions.
+  every cloud mailbox → first on-premises mailbox; free/busy and meetings in
+  both directions between the first mailboxes of each side.
 - **baseline**: with two mailboxes on a side, the same test inside that side.
   If the baseline passes and the hybrid test fails, the problem is the hybrid
   (connectors, organization relationship / OAuth), not the mailbox or server.
@@ -33,8 +35,8 @@ Routes generated from `mailboxes:`:
   mailbox, and `mailflow.inbound.endpoint` (SMTP) → both.
 
 Status: **PASS**, **WARN** (works but degraded: late mail, `AuthAs` header
-missing, wrong free/busy detail level, Autodiscover `RedirectUrl` instead of
-`RedirectAddress`), **FAIL**, **SKIP**.
+missing, wrong free/busy detail level, a meeting shown at another time,
+Autodiscover `RedirectUrl` instead of `RedirectAddress`), **FAIL**, **SKIP**.
 
 Exit code: `0` all passed, `1` warnings, `2` failures (or a config error).
 
@@ -48,6 +50,9 @@ Exit code: `0` all passed, `1` warnings, `2` failures (or a config error).
 | `freebusy.cl*-sees-op*` FAIL, baseline OK | EXO → on-premises: organization relationship / IntraOrganizationConnector, OAuth (`Test-OAuthConnectivity`), EWS external URL, published firewall rules |
 | `freebusy.op*-sees-cl*` FAIL, baseline OK | On-premises → EXO: on-premises OAuth / organization relationship to EXO, outbound proxy from the Exchange servers |
 | Free/busy WARN detail level | `FreeBusyAccessLevel` of the organization relationship differs from what you expect |
+| `meetings.*` invitation not in the calendar, mail flow OK | Calendar processing of the attendee (`Get-CalendarProcessing`, `AutomateProcessing`), or the invitation was converted on the way (journaling / transport rules / TNEF conversion on the connector: check `TNEFEnabled` / remote domain settings) |
+| `meetings.*` acceptance not tracked | The response message did not come back or was not processed at the organizer; check mail flow in the opposite direction |
+| `meetings.*` WARN time | Time zone conversion between the premises (time zone definitions / Windows updates on the Exchange servers) |
 
 ## Requirements
 
@@ -90,7 +95,7 @@ never accepted on the command line and are masked in all output.
 |---|---|---|
 | `--config` | `HYBCONFIG` | YAML config file |
 | `--out` | `HYBOUT` | Report directory (default `hybridtest-<yyyymmdd-hhmmss>`) |
-| `--suite` | | `discovery`, `access`, `mailflow`, `freebusy` or `all`; repeatable or comma-separated |
+| `--suite` | | `discovery`, `access`, `mailflow`, `freebusy`, `meetings` or `all`; repeatable or comma-separated |
 | `--test` | | Test ID, `prefix*`, or suite name; repeatable |
 | `--verbose`, `--loglevel` | `HYBVERBOSE`, `HYBLOGLEVEL` | Logging (to stderr and `<out>/run.log`) |
 
@@ -117,6 +122,12 @@ Global settings can also go in a `hybridtest:` section of the config file.
   `hybridtest free/busy <token>`, shown as Busy, **no invitations, no
   reminder**, about `freebusy.offset` (default 26 h) ahead. It is deleted
   when the test ends, also on failure or Ctrl+C.
+- Meetings: one meeting per test, subject `hybridtest meeting <token>`, about
+  `meetings.offset` (default 50 h) ahead, one hour apart. The attendee
+  accepts; at the end the attendee's copy is deleted and the organizer
+  deletes the meeting, which **sends a cancellation**. The invitation, the
+  acceptance and the cancellation messages stay in the mailboxes (Inbox,
+  Sent Items, Deleted Items).
 
 ## Config reference
 
@@ -138,6 +149,8 @@ for a commented example.
 | `mailflow.inbound.endpoint` / `from` | | SMTP endpoint (outside the organization) for Internet → organization tests |
 | `freebusy.offset` / `duration` | `26h` / `30m` | Seed appointment slot |
 | `freebusy.attempts` / `wait` | `3` / `20s` | Retries (free/busy answers are cached) |
+| `meetings.offset` / `duration` | `50h` / `30m` | Meeting slot (each further test one hour later) |
+| `meetings.timeout` / `poll` | `15m` / `30s` | Each wait: invitation in the attendee's calendar, then the response at the organizer |
 | `discovery.cloud_host` | `outlook.office365.com` | Autodiscover v2 host for the redirect check |
 | `suites` | all | Default suites for `run` |
 
@@ -147,7 +160,9 @@ for a commented example.
   the server-side configuration. The hybrid team can confirm with
   `Test-OAuthConnectivity`, `Get-OrganizationRelationship`,
   `Get-IntraOrganizationConnector` and message trace.
-- Meetings (cross-premises invite / accept) and MailTips are not tested yet.
+- MailTips / cross-premises OOF are not tested yet.
+- The meetings suite needs automatic calendar processing for the attendee
+  (the Exchange default), so the invitation lands in the calendar.
 
 ## Code layout
 
@@ -156,7 +171,7 @@ apps/HybridTest/
   cmd/hybridtest/         main
   internal/cli/           cobra commands: run, list, validate
   internal/config/        YAML plan: endpoints, mailboxes, expect, mailflow, freebusy
-  internal/suite/         test runner and the discovery, access, mailflow, freebusy suites
+  internal/suite/         test runner and the discovery, access, mailflow, freebusy, meetings suites
   internal/backend/       maps endpoints onto internal/protocols (EWS, Graph, SMTP, IMAP, POP3, Gmail)
   internal/report/        console text, results.json, junit.xml, report.html
 ```

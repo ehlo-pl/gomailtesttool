@@ -46,6 +46,8 @@ applications see them, without Exchange admin rights:
   mailflow   probe messages on-premises <-> Exchange Online (with AuthAs and
              Junk checks), inside each premises, to and from the Internet
   freebusy   an appointment seeded on each side is read from the other side
+  meetings   a meeting invitation across premises is accepted and the
+             acceptance must reach the organizer
 
 The tests are described in a YAML file (endpoints:, mailboxes:, expect:).
 Results go to the console and to <out>/results.json, junit.xml and report.html.
@@ -112,7 +114,7 @@ func load(cmd *cobra.Command, v *viper.Viper) (*config.Config, *config.Plan, err
 }
 
 func addSelectFlags(cmd *cobra.Command) {
-	cmd.Flags().StringSlice("suite", nil, "Suites to run: discovery, access, mailflow, freebusy, all (repeatable; default: suites: of the config file, else all)")
+	cmd.Flags().StringSlice("suite", nil, "Suites to run: discovery, access, mailflow, freebusy, meetings, all (repeatable; default: suites: of the config file, else all)")
 	cmd.Flags().StringSlice("test", nil, "Only these tests: an ID from 'list', a prefix ending in '*', or a suite name (repeatable)")
 }
 

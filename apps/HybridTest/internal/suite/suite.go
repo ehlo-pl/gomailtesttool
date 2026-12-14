@@ -106,12 +106,41 @@ type Event struct {
 	Subject    string
 }
 
-// Seed is an appointment created to be found by free/busy queries.
+// Seed is an appointment created to be found by free/busy queries, or a
+// meeting when Attendees is set (invitations are sent).
 type Seed struct {
-	Subject string
-	Body    string
-	Start   time.Time
-	End     time.Time
+	Subject   string
+	Body      string
+	Start     time.Time
+	End       time.Time
+	Attendees []string
+}
+
+// Meeting responses, normalized from EWS ResponseType and Graph
+// responseStatus.
+const (
+	RespNone      = "none"
+	RespOrganizer = "organizer"
+	RespTentative = "tentative"
+	RespAccepted  = "accepted"
+	RespDeclined  = "declined"
+)
+
+// CalendarItem is one item of a calendar view; Response is the mailbox's
+// own response (Resp*).
+type CalendarItem struct {
+	ID        string
+	ChangeKey string
+	Subject   string
+	Start     time.Time
+	End       time.Time
+	Response  string
+}
+
+// AttendeeStatus is an attendee's response as the organizer sees it.
+type AttendeeStatus struct {
+	Address  string
+	Response string // Resp*
 }
 
 // Calendar is the calendar of one test mailbox.
@@ -120,6 +149,13 @@ type Calendar interface {
 	DeleteSeed(ctx context.Context, id string) error
 	// Availability queries the free/busy of targets as this mailbox.
 	Availability(ctx context.Context, targets []string, start, end time.Time) ([]Availability, error)
+	// FindItems lists the calendar items overlapping [start, end).
+	FindItems(ctx context.Context, start, end time.Time) ([]CalendarItem, error)
+	// Respond answers a meeting invitation: accept, tentative or decline.
+	Respond(ctx context.Context, item CalendarItem, response string) error
+	// Attendees returns the responses recorded on a meeting this mailbox
+	// organizes.
+	Attendees(ctx context.Context, id string) ([]AttendeeStatus, error)
 }
 
 // Backend opens sessions to the mail systems.
@@ -208,6 +244,7 @@ func suites() []suiteImpl {
 		{config.SuiteAccess, accessSpecs, runAccess},
 		{config.SuiteMailflow, mailflowSpecs, runMailflow},
 		{config.SuiteFreeBusy, freeBusySpecs, runFreeBusy},
+		{config.SuiteMeetings, meetingSpecs, runMeetings},
 	}
 }
 
@@ -227,8 +264,8 @@ func List(p *config.Plan, sel func(Spec) bool) []Spec {
 	return out
 }
 
-// Run runs the selected tests. Discovery and access run first; mail flow
-// and free/busy then run concurrently (mail flow waits for deliveries).
+// Run runs the selected tests. Discovery and access run first; mail flow,
+// free/busy and meetings then run concurrently (they wait for deliveries).
 // The results are returned in list order.
 func (r *Runner) Run(ctx context.Context) []Result {
 	order := map[string]int{}

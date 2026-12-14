@@ -65,6 +65,22 @@ type fakeBackend struct {
 
 	autod map[string]*ews.AutodiscoverResult // email -> answer
 	v2    map[string]*ews.AutodiscoverV2Result
+
+	// meetings, keyed "organizer>attendee" where it says so
+	meetings     map[string]*fakeMeeting
+	meetingDelay time.Duration
+	inviteDrop   map[string]bool
+	responseDrop map[string]bool
+	timeShift    map[string]time.Duration
+	respondErr   map[string]error // attendee address -> error
+}
+
+type fakeMeeting struct {
+	org, att, subject      string
+	start, end             time.Time
+	created, acceptedAt    time.Time
+	accepted               bool
+	orgDeleted, attDeleted bool
 }
 
 func newFake(p *config.Plan, c *clock) *fakeBackend {
@@ -77,6 +93,8 @@ func newFake(p *config.Plan, c *clock) *fakeBackend {
 		seeds: map[string]map[string]Seed{}, fbError: map[string]string{}, fbDetail: map[string]bool{},
 		fbFails: map[string]int{}, fbQueries: map[string]int{}, seedErr: map[string]error{},
 		autod: map[string]*ews.AutodiscoverResult{}, v2: map[string]*ews.AutodiscoverV2Result{},
+		meetings: map[string]*fakeMeeting{}, meetingDelay: 2 * time.Minute, inviteDrop: map[string]bool{},
+		responseDrop: map[string]bool{}, timeShift: map[string]time.Duration{}, respondErr: map[string]error{},
 	}
 }
 
@@ -181,6 +199,12 @@ type fakeCal struct {
 func (c *fakeCal) CreateSeed(_ context.Context, s Seed) (string, error) {
 	c.f.mu.Lock()
 	defer c.f.mu.Unlock()
+	if len(s.Attendees) > 0 {
+		c.f.n++
+		id := fmt.Sprintf("mtg-%d", c.f.n)
+		c.f.meetings[id] = &fakeMeeting{org: c.addr, att: s.Attendees[0], subject: s.Subject, start: s.Start, end: s.End, created: c.f.clock.Now()}
+		return id, nil
+	}
 	if err := c.f.seedErr[c.addr]; err != nil {
 		return "", err
 	}
@@ -195,6 +219,14 @@ func (c *fakeCal) CreateSeed(_ context.Context, s Seed) (string, error) {
 func (c *fakeCal) DeleteSeed(_ context.Context, id string) error {
 	c.f.mu.Lock()
 	defer c.f.mu.Unlock()
+	if m := c.f.meetings[id]; m != nil {
+		m.orgDeleted = true
+		return nil
+	}
+	if m := c.f.meetings[strings.TrimPrefix(id, "att-")]; m != nil {
+		m.attDeleted = true
+		return nil
+	}
 	delete(c.f.seeds[c.addr], id)
 	c.f.removed = append(c.f.removed, id)
 	return nil
@@ -229,6 +261,56 @@ func (c *fakeCal) Availability(_ context.Context, targets []string, start, end t
 		out = append(out, av)
 	}
 	return out, nil
+}
+
+func (c *fakeCal) FindItems(_ context.Context, start, end time.Time) ([]CalendarItem, error) {
+	c.f.mu.Lock()
+	defer c.f.mu.Unlock()
+	var out []CalendarItem
+	for id, m := range c.f.meetings {
+		key := m.org + ">" + m.att
+		if m.att != c.addr || m.attDeleted || c.f.inviteDrop[key] || c.f.clock.Now().Before(m.created.Add(c.f.meetingDelay)) {
+			continue
+		}
+		shift := c.f.timeShift[key]
+		if !m.start.Add(shift).Before(end) || !m.end.Add(shift).After(start) {
+			continue
+		}
+		resp := RespTentative
+		if m.accepted {
+			resp = RespAccepted
+		}
+		out = append(out, CalendarItem{ID: "att-" + id, Subject: m.subject, Start: m.start.Add(shift), End: m.end.Add(shift), Response: resp})
+	}
+	return out, nil
+}
+
+func (c *fakeCal) Respond(_ context.Context, item CalendarItem, response string) error {
+	c.f.mu.Lock()
+	defer c.f.mu.Unlock()
+	if err := c.f.respondErr[c.addr]; err != nil {
+		return err
+	}
+	m := c.f.meetings[strings.TrimPrefix(item.ID, "att-")]
+	if m == nil || response != "accept" {
+		return fmt.Errorf("bad respond %s %s", item.ID, response)
+	}
+	m.accepted, m.acceptedAt = true, c.f.clock.Now()
+	return nil
+}
+
+func (c *fakeCal) Attendees(_ context.Context, id string) ([]AttendeeStatus, error) {
+	c.f.mu.Lock()
+	defer c.f.mu.Unlock()
+	m := c.f.meetings[id]
+	if m == nil || m.org != c.addr {
+		return nil, fmt.Errorf("no meeting %s in %s", id, c.addr)
+	}
+	resp := RespNone
+	if m.accepted && !c.f.responseDrop[m.org+">"+m.att] && !c.f.clock.Now().Before(m.acceptedAt.Add(c.f.meetingDelay)) {
+		resp = RespAccepted
+	}
+	return []AttendeeStatus{{Address: strings.ToUpper(m.att), Response: resp}}, nil
 }
 
 func (f *fakeBackend) Calendar(_ context.Context, mb *config.Mailbox) (Calendar, error) {
@@ -287,6 +369,7 @@ func TestListIDs(t *testing.T) {
 		"mailflow.op1-to-cl1", "mailflow.op2-to-cl1", "mailflow.cl1-to-op1", "mailflow.cl2-to-op1",
 		"mailflow.op1-to-op2", "mailflow.cl1-to-cl2", "mailflow.op1-to-ext", "mailflow.cl1-to-ext",
 		"freebusy.cl1-sees-op1", "freebusy.op1-sees-cl1", "freebusy.op2-sees-op1", "freebusy.cl2-sees-cl1",
+		"meetings.op1-invites-cl1", "meetings.cl1-invites-op1", "meetings.op1-invites-op2", "meetings.cl1-invites-cl2",
 	}
 	if strings.Join(ids, " ") != strings.Join(want, " ") {
 		t.Errorf("ids:\n got %v\nwant %v", ids, want)
@@ -465,5 +548,63 @@ func TestOverallAndCounts(t *testing.T) {
 	}
 	if Overall(nil) != Pass {
 		t.Error("empty")
+	}
+}
+
+func TestMeetingsAll(t *testing.T) {
+	c := &clock{t: time.Date(2026, 12, 14, 9, 10, 0, 0, time.UTC)}
+	p := testPlan(t)
+	f := newFake(p, c)
+	res := runner(p, f, c, "meetings").Run(context.Background())
+	if len(res) != 4 {
+		t.Fatalf("results = %d", len(res))
+	}
+	for _, r := range res {
+		if r.Status != Pass {
+			t.Errorf("%s: %s %s", r.ID, r.Status, r.Message)
+		}
+		if r.Evidence["invitation_seconds"] == nil || r.Evidence["response_seconds"] == nil {
+			t.Errorf("%s: evidence %v", r.ID, r.Evidence)
+		}
+	}
+	slots := map[time.Time]bool{}
+	for id, m := range f.meetings {
+		if !m.orgDeleted || !m.attDeleted {
+			t.Errorf("%s not cleaned up: %+v", id, m)
+		}
+		if !m.start.Equal(m.start.Truncate(time.Hour)) || m.start.Sub(c.t) < 50*time.Hour {
+			t.Errorf("%s slot %s", id, m.start)
+		}
+		slots[m.start] = true
+	}
+	if len(slots) != 4 {
+		t.Errorf("meetings share slots: %v", slots)
+	}
+}
+
+func TestMeetingsProblems(t *testing.T) {
+	c := &clock{t: time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)}
+	p := testPlan(t)
+	f := newFake(p, c)
+	f.inviteDrop["cl1@contoso.com>op1@contoso.com"] = true
+	f.responseDrop["op1@contoso.com>cl1@contoso.com"] = true
+	f.timeShift["op1@contoso.com>op2@contoso.com"] = time.Hour
+	f.respondErr["cl2@contoso.com"] = errors.New("ErrorAccessDenied")
+	got := byID(runner(p, f, c, "meetings").Run(context.Background()))
+	check := func(id string, st Status, sub string) {
+		t.Helper()
+		r := got[id]
+		if r.Status != st || !strings.Contains(r.Message, sub) {
+			t.Errorf("%s: %s %q, want %s containing %q", id, r.Status, r.Message, st, sub)
+		}
+	}
+	check("meetings.cl1-invites-op1", Fail, "did not appear in the calendar")
+	check("meetings.op1-invites-cl1", Fail, "acceptance did not reach op1@contoso.com")
+	check("meetings.op1-invites-op2", Warn, "time zone")
+	check("meetings.cl1-invites-cl2", Fail, "could not accept")
+	for id, m := range f.meetings {
+		if !m.orgDeleted {
+			t.Errorf("%s: organizer copy not cancelled", id)
+		}
 	}
 }

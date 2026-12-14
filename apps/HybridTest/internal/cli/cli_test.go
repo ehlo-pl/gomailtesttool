@@ -78,7 +78,7 @@ func TestValidateMasksSecrets(t *testing.T) {
 	if strings.Contains(out, "secret-value") {
 		t.Errorf("secret printed:\n%s", out)
 	}
-	if !strings.Contains(out, "hyb-op1@contoso.com") || !strings.Contains(out, "(8 tests)") {
+	if !strings.Contains(out, "hyb-op1@contoso.com") || !strings.Contains(out, "(10 tests)") {
 		t.Errorf("unexpected output:\n%s", out)
 	}
 }

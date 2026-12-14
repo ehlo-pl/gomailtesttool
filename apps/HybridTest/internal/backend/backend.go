@@ -268,7 +268,7 @@ func normStatus(s string) string { return strings.ToLower(s) }
 type ewsCalendar struct{ cfg *ews.Config }
 
 func (c *ewsCalendar) CreateSeed(ctx context.Context, s suite.Seed) (string, error) {
-	ref, err := ews.CreateAppointment(ctx, c.cfg, ews.Appointment{Subject: s.Subject, Body: s.Body, Start: s.Start, End: s.End})
+	ref, err := ews.CreateAppointment(ctx, c.cfg, ews.Appointment{Subject: s.Subject, Body: s.Body, Start: s.Start, End: s.End, Attendees: s.Attendees})
 	return ref.ID, err
 }
 
@@ -292,10 +292,96 @@ func (c *ewsCalendar) Availability(ctx context.Context, targets []string, start,
 	return out, nil
 }
 
+// ewsResponse normalizes an EWS ResponseType.
+func ewsResponse(s string) string {
+	switch strings.ToLower(s) {
+	case "accept":
+		return suite.RespAccepted
+	case "tentative":
+		return suite.RespTentative
+	case "decline":
+		return suite.RespDeclined
+	case "organizer":
+		return suite.RespOrganizer
+	}
+	return suite.RespNone // NoResponseReceived, Unknown
+}
+
+func (c *ewsCalendar) FindItems(ctx context.Context, start, end time.Time) ([]suite.CalendarItem, error) {
+	items, err := ews.FindCalendarItems(ctx, c.cfg, start, end)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]suite.CalendarItem, 0, len(items))
+	for _, it := range items {
+		out = append(out, suite.CalendarItem{ID: it.ID, ChangeKey: it.ChangeKey, Subject: it.Subject, Start: it.Start, End: it.End, Response: ewsResponse(it.MyResponse)})
+	}
+	return out, nil
+}
+
+func (c *ewsCalendar) Respond(ctx context.Context, item suite.CalendarItem, response string) error {
+	return ews.RespondToMeeting(ctx, c.cfg, ews.ItemRef{ID: item.ID, ChangeKey: item.ChangeKey}, response)
+}
+
+func (c *ewsCalendar) Attendees(ctx context.Context, id string) ([]suite.AttendeeStatus, error) {
+	ats, err := ews.MeetingAttendees(ctx, c.cfg, id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]suite.AttendeeStatus, 0, len(ats))
+	for _, a := range ats {
+		out = append(out, suite.AttendeeStatus{Address: a.Address, Response: ewsResponse(a.Response)})
+	}
+	return out, nil
+}
+
 type graphCalendar struct{ cal *msgraph.Calendar }
 
+// graphResponse normalizes a Graph responseStatus.response.
+func graphResponse(s string) string {
+	switch strings.ToLower(s) {
+	case "accepted":
+		return suite.RespAccepted
+	case "tentativelyaccepted":
+		return suite.RespTentative
+	case "declined":
+		return suite.RespDeclined
+	case "organizer":
+		return suite.RespOrganizer
+	}
+	return suite.RespNone // none, notResponded
+}
+
+func (c *graphCalendar) FindItems(ctx context.Context, start, end time.Time) ([]suite.CalendarItem, error) {
+	evs, err := c.cal.FindEvents(ctx, start, end)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]suite.CalendarItem, 0, len(evs))
+	for _, e := range evs {
+		out = append(out, suite.CalendarItem{ID: e.ID, Subject: e.Subject, Start: e.Start, End: e.End, Response: graphResponse(e.Response)})
+	}
+	return out, nil
+}
+
+func (c *graphCalendar) Respond(ctx context.Context, item suite.CalendarItem, response string) error {
+	return c.cal.RespondEvent(ctx, item.ID, response)
+}
+
+func (c *graphCalendar) Attendees(ctx context.Context, id string) ([]suite.AttendeeStatus, error) {
+	ats, err := c.cal.Attendees(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]suite.AttendeeStatus, 0, len(ats))
+	for _, a := range ats {
+		out = append(out, suite.AttendeeStatus{Address: a.Address, Response: graphResponse(a.Response)})
+	}
+	return out, nil
+}
+
 func (c *graphCalendar) CreateSeed(ctx context.Context, s suite.Seed) (string, error) {
-	return c.cal.CreateEvent(ctx, msgraph.EventSpec{Subject: s.Subject, Body: s.Body, Start: s.Start, End: s.End})
+	return c.cal.CreateEvent(ctx, msgraph.EventSpec{Subject: s.Subject, Body: s.Body, Start: s.Start, End: s.End, Attendees: s.Attendees})
 }
 
 func (c *graphCalendar) DeleteSeed(ctx context.Context, id string) error {

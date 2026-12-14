@@ -35,10 +35,11 @@ const (
 	SuiteAccess    = "access"
 	SuiteMailflow  = "mailflow"
 	SuiteFreeBusy  = "freebusy"
+	SuiteMeetings  = "meetings"
 )
 
 // AllSuites lists the suites in run order.
-var AllSuites = []string{SuiteDiscovery, SuiteAccess, SuiteMailflow, SuiteFreeBusy}
+var AllSuites = []string{SuiteDiscovery, SuiteAccess, SuiteMailflow, SuiteFreeBusy, SuiteMeetings}
 
 // Free/busy detail levels accepted in expect.freebusy_detail.
 const (
@@ -98,6 +99,18 @@ type FreeBusy struct {
 	Wait     time.Duration
 }
 
+// Meetings holds the meetings suite settings.
+type Meetings struct {
+	// Offset places the test meeting this long after the next full hour
+	// (default 50h, a different day than the free/busy seed).
+	Offset   time.Duration
+	Duration time.Duration // default 30m
+	// Timeout bounds each wait: for the invitation in the attendee's
+	// calendar, then for the response at the organizer (default 15m).
+	Timeout time.Duration
+	Poll    time.Duration // default 30s, minimum 5s
+}
+
 // Discovery holds the discovery suite settings.
 type Discovery struct {
 	CloudHost string // anonymous Autodiscover v2 host for redirects
@@ -112,6 +125,7 @@ type Plan struct {
 	Expect    Expect
 	Mailflow  Mailflow
 	FreeBusy  FreeBusy
+	Meetings  Meetings
 	Discovery Discovery
 	Suites    []string
 }
@@ -237,6 +251,9 @@ func PlanFromMap(doc map[string]any, lookupEnv func(string) (string, bool)) (*Pl
 		return nil, err
 	}
 	if err := p.parseFreeBusy(lower(asMap(doc["freebusy"]))); err != nil {
+		return nil, err
+	}
+	if err := p.parseMeetings(lower(asMap(doc["meetings"]))); err != nil {
 		return nil, err
 	}
 	disc := lower(asMap(doc["discovery"]))
@@ -423,6 +440,30 @@ func (p *Plan) parseFreeBusy(m map[string]any) error {
 			return errors.New("freebusy.attempts: a number from 1 to 20")
 		}
 		fb.Attempts = n
+	}
+	return nil
+}
+
+func (p *Plan) parseMeetings(m map[string]any) error {
+	var err error
+	mt := &p.Meetings
+	if mt.Offset, err = duration(m, "offset", 50*time.Hour); err != nil {
+		return fmt.Errorf("meetings.%w", err)
+	}
+	if mt.Duration, err = duration(m, "duration", 30*time.Minute); err != nil {
+		return fmt.Errorf("meetings.%w", err)
+	}
+	if mt.Duration < 5*time.Minute {
+		return errors.New("meetings.duration: minimum is 5m")
+	}
+	if mt.Timeout, err = duration(m, "timeout", 15*time.Minute); err != nil {
+		return fmt.Errorf("meetings.%w", err)
+	}
+	if mt.Poll, err = duration(m, "poll", 30*time.Second); err != nil {
+		return fmt.Errorf("meetings.%w", err)
+	}
+	if mt.Poll < 5*time.Second {
+		return errors.New("meetings.poll: minimum is 5s")
 	}
 	return nil
 }
