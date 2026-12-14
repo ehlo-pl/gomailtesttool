@@ -295,12 +295,12 @@ func TestBackendEndToEndEWS(t *testing.T) {
 	f := newFakeExchange(t)
 	plan := testPlan(t, f)
 	want := map[string]bool{
-		"discovery.onprem.op1":  true,
-		"discovery.cloud.cl1":   true,
-		"access.op1":            true,
-		"access.op2":            true,
-		"mailflow.op1-to-op2":   true,
-		"freebusy.op2-sees-op1": true,
+		"discovery.onprem.op1":     true,
+		"discovery.cloud.cl1":      true,
+		"access.op1":               true,
+		"access.op2":               true,
+		"mailflow.op1-to-op2":      true,
+		"freebusy.op2-sees-op1":    true,
 		"meetings.op1-invites-op2": true,
 	}
 	r := &suite.Runner{
