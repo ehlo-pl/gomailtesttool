@@ -10,6 +10,7 @@ import (
 	"github.com/ehlo-pl/gomailtesttool/internal/common/fetch"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/send"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/validation"
+	"github.com/ehlo-pl/gomailtesttool/internal/protocols/ews"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/gmail"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/imap"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/msgraph"
@@ -44,6 +45,12 @@ func msgraphConfig(ep *config.Endpoint) *msgraph.Config {
 	v := ep.Viper()
 	v.SetDefault("maxretries", 3)
 	cfg := msgraph.ConfigFromViper(v)
+	cfg.VerboseMode = false
+	return cfg
+}
+
+func ewsConfig(ep *config.Endpoint) *ews.Config {
+	cfg := ews.ConfigFromViper(ep.Viper())
 	cfg.VerboseMode = false
 	return cfg
 }
@@ -89,6 +96,8 @@ func (o *opener) Sender(ctx context.Context, name string) (send.Sender, error) {
 		return smtp.OpenSender(smtpConfig(ep), o.log)
 	case "msgraph":
 		return msgraph.OpenSender(ctx, msgraphConfig(ep), o.log)
+	case "ews":
+		return ews.OpenSender(ctx, ewsConfig(ep), o.log)
 	}
 	return nil, fmt.Errorf("endpoint %q: protocol %s cannot send", name, ep.Protocol)
 }
@@ -102,6 +111,8 @@ func (o *opener) Fetcher(ctx context.Context, name string, withDelete bool) (fet
 	switch ep.Protocol {
 	case "msgraph":
 		return msgraph.OpenFetchSession(ctx, msgraphConfig(ep), o.log)
+	case "ews":
+		return ews.OpenFetchSession(ctx, ewsConfig(ep), o.log)
 	case "gmail":
 		return gmail.OpenFetchSession(ctx, gmailConfig(ep), o.log, withDelete)
 	case "imap":
@@ -186,6 +197,8 @@ func checkEndpoint(ep *config.Endpoint) error {
 		if c.Secret == "" && c.PfxPath == "" && c.Thumbprint == "" {
 			return errors.New("one of 'secret', 'pfx' or 'thumbprint' is required (or 'bearertoken')")
 		}
+	case "ews":
+		return ews.PrepareConfig(ewsConfig(ep))
 	case "imap":
 		c := imapConfig(ep)
 		return hostAuth(c.Host, c.Username, c.Password, c.AccessToken, c.Port)

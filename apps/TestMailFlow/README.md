@@ -4,7 +4,7 @@
 verifies over another channel that it arrived:
 
 ```
-            send (SMTP | Microsoft Graph)                 check (Graph | Gmail API | IMAP | POP3)
+            send (SMTP | Graph | EWS)                     check (Graph | EWS | Gmail API | IMAP | POP3)
 probe ───────────────────────────────────▶  mail system  ───────────────────────────────────▶ found?
         every <interval>                                    after 5 min, +2.5, +5, +10, +15 min
 ```
@@ -98,11 +98,29 @@ flows:
 `gomailtest <protocol>`** (`host`, `port`, `username`, `password`, `starttls`, `smtps`, `tenantid`,
 `clientid`, `secret`, `pfx`, `thumbprint`, `mailbox`, `skipverify`, `proxy`, …).
 
+An on-premises mailbox over EWS, for hybrid flows:
+
+```yaml
+endpoints:
+  onprem:
+    protocol: ews
+    host: mail.contoso.com
+    username: 'CONTOSO\probe'       # NTLM; or probe@contoso.com for Basic
+    password: ${TMF_ONPREM_PASSWORD}
+    mailbox: probe@contoso.com       # address of the mailbox (used as default 'from')
+flows:
+  - name: exo-to-onprem
+    send:  { endpoint: exo, to: probe@contoso.com }
+    check: { endpoint: onprem, delete: true }
+```
+
 | Role | Protocols | Notes |
 |---|---|---|
 | send | `smtp` | Opportunistic STARTTLS on ports 25/587/2525 (force with `starttls: true`, disable with `no-starttls: true`), `smtps: true` for implicit TLS, optional authentication, `use-mx: true` to deliver straight to the recipient's MX (no `host`). |
 | send | `msgraph` | MIME `sendMail` as `mailbox`. Application permission **Mail.Send**. |
+| send | `ews` | On-premises Exchange: `CreateItem` with the MIME content, sent as the mailbox of `username` (`mailbox` is only sent as the `X-AnchorMailbox` routing hint; there is no impersonation). `from` defaults to `mailbox`, or to `username` when it is a UPN; with `DOMAIN\user` set `from`. `save-to-sent: true` keeps a copy in Sent Items. |
 | check | `msgraph` | Application permission **Mail.Read** (**Mail.ReadWrite** with `delete: true`). |
+| check | `ews` | On-premises Exchange mailbox of `username` (NTLM for `DOMAIN\user`, Basic for a UPN, `accesstoken` for Bearer). `folder` takes a well-known name (`inbox`, `junkemail`, …) or an EWS folder id. Credentials are verified with a GetFolder call when the session opens. |
 | check | `gmail` | Service account (`credentials`) or `bearertoken`; `gmail.readonly` (`gmail.modify` with `delete: true`). |
 | check | `imap`, `pop3` | Password or `accesstoken` (XOAUTH2). `imaps: true` / `pop3s: true` pick ports 993 / 995. POP3 needs UIDL. |
 
@@ -243,7 +261,6 @@ apps/TestMailFlow/
   cmd/testmailflow/       main
   internal/cli/           cobra commands, endpoint → protocol config mapping
   internal/config/        global config (TMF* env vars), YAML endpoints and flows, validation
-  internal/probe/         probe message build and recognition
   internal/engine/        scheduler and probe state machine
   internal/store/         SQLite schema and queries
   internal/report/        status, statistics, text / CSV / JSON renderers
@@ -251,6 +268,7 @@ apps/TestMailFlow/
   internal/eventlog/      Windows Event Log sink (no-op elsewhere)
   internal/svc/           Windows service host and SCM management
 internal/common/send/     protocol-neutral send.Sender API
-internal/protocols/{smtp,msgraph}/sendraw.go   quiet senders
+internal/common/probe/    probe build and recognition, Exchange attribution headers
+internal/protocols/{smtp,msgraph,ews}/sendraw.go   quiet senders
 internal/common/fetch/ + internal/protocols/*/fetchraw.go   mailbox reading (shared with dmarcanalyzer)
 ```

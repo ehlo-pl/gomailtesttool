@@ -1,0 +1,100 @@
+# hybridtest.yaml — hybridtest validate|list|run --config hybridtest.yaml
+# See apps/HybridTest/README.md.
+#
+# Passwords and secrets: always ${ENV_NAME}; never put them in this file.
+
+hybridtest:
+  loglevel: INFO
+  # out: C:\hybridtest\results          # default: hybridtest-<timestamp>
+
+# Named connections. Keys are the flag names of "gomailtest <protocol>".
+# One endpoint per test mailbox: on-premises mailboxes log on with their own
+# account over EWS, cloud mailboxes use the Graph app registration.
+endpoints:
+  op1:
+    protocol: ews
+    host: mail.contoso.com                 # on-premises EWS / Autodiscover host
+    username: CONTOSO\hyb-op1
+    password: ${HYB_OP1_PASSWORD}
+    authmethod: NTLM
+    address: hyb-op1@contoso.com           # SMTP address (needed when username is DOMAIN\user)
+  op2:
+    protocol: ews
+    host: mail.contoso.com
+    username: CONTOSO\hyb-op2
+    password: ${HYB_OP2_PASSWORD}
+    authmethod: NTLM
+    address: hyb-op2@contoso.com
+
+  cl1:
+    protocol: msgraph
+    tenantid: 00000000-0000-0000-0000-000000000000
+    clientid: 00000000-0000-0000-0000-000000000000
+    thumbprint: 0123456789ABCDEF0123456789ABCDEF01234567   # or: secret: ${HYB_GRAPH_SECRET}
+    mailbox: hyb-cl1@contoso.com
+  cl2:
+    protocol: msgraph
+    tenantid: 00000000-0000-0000-0000-000000000000
+    clientid: 00000000-0000-0000-0000-000000000000
+    thumbprint: 0123456789ABCDEF0123456789ABCDEF01234567
+    mailbox: hyb-cl2@contoso.com
+
+  # Optional: an Internet mailbox for outbound tests (imap, pop3, gmail, msgraph or ews)
+  internet:
+    protocol: imap
+    host: imap.example.net
+    imaps: true
+    username: probe@example.net
+    password: ${HYB_INTERNET_PASSWORD}
+
+  # Optional: an SMTP submission point outside the organization for inbound tests
+  outside:
+    protocol: smtp
+    host: smtp.example.net
+    port: 587
+    starttls: true
+    username: probe@example.net
+    password: ${HYB_INTERNET_PASSWORD}
+
+# Which endpoint is which side. At least one onprem and one cloud mailbox.
+# With two of a kind the suite adds a same-side baseline test, which tells a
+# hybrid problem apart from a broken mailbox or server.
+mailboxes:
+  onprem: [op1, op2]
+  cloud: [cl1, cl2]
+  external: [internet]
+
+# What a healthy hybrid looks like.
+expect:
+  freebusy_detail: LimitedDetails   # AvailabilityOnly | LimitedDetails | "" (record only)
+  auth_as: Internal                 # cross-premises probes; Anonymous = connector / TLS cert problem
+  not_junk: true                    # a probe in Junk Email fails
+  headers:                          # extra headers cross-premises probes must carry
+    # X-MS-Exchange-Organization-AuthSource: contoso.com    # substring match; "" = present
+
+mailflow:
+  timeout: 15m        # not arrived by then = FAIL
+  warn_after: 5m      # slower = WARN
+  poll: 30s
+  delete: true        # remove the probes after the check
+  inbound:            # optional: Internet -> both premises
+    endpoint: outside
+    from: probe@example.net
+
+freebusy:
+  offset: 26h         # seed appointment starts this far ahead (next full hour + offset)
+  duration: 30m
+  attempts: 3         # free/busy is cached; retry before failing
+  wait: 20s
+
+meetings:
+  offset: 50h         # first meeting starts this far ahead (next full hour + offset); one hour apart
+  duration: 30m
+  timeout: 15m        # each wait: invitation in the attendee's calendar, response at the organizer
+  poll: 30s
+
+discovery:
+  cloud_host: outlook.office365.com
+
+# Suites to run when --suite is not given: discovery, access, mailflow, freebusy, meetings (default: all)
+suites: [discovery, access, mailflow, freebusy, meetings]

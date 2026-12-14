@@ -48,17 +48,17 @@ dmarcanalyzer extract --input ./exported --input ./reports   # .eml, .xml, .xml.
 
 | Command | Purpose |
 |---|---|
-| `collect msgraph\|gmail\|imap\|pop3` | Download new messages as .eml, extract reports (default), optionally delete server copies |
+| `collect msgraph\|ews\|gmail\|imap\|pop3` | Download new messages as .eml, extract reports (default), optionally delete server copies |
 | `extract [--input …] [--reprocess]` | Extract reports from files/directories (default `<datadir>/eml`) |
 | `report [flags]` | Aggregate stored records and render a summary |
-| `run msgraph\|gmail\|imap\|pop3` | `collect` + `report` in one step (scheduled tasks / cron) |
+| `run msgraph\|ews\|gmail\|imap\|pop3` | `collect` + `report` in one step (scheduled tasks / cron) |
 | `db stats` / `db vacuum` | Database statistics / compaction |
 
 ### Global flags
 
 | Flag | Env | Default |
 |---|---|---|
-| `--config` | `DMARCCONFIG` | – YAML with `dmarc:`, `msgraph:`, `gmail:`, `imap:`, `pop3:` sections |
+| `--config` | `DMARCCONFIG` | – YAML with `dmarc:`, `msgraph:`, `ews:`, `gmail:`, `imap:`, `pop3:` sections |
 | `--datadir` | `DMARCDATADIR` | Windows `%LOCALAPPDATA%\dmarcanalyzer`, macOS `~/Library/Application Support/dmarcanalyzer`, Linux `$XDG_DATA_HOME/dmarcanalyzer` or `~/.local/share/dmarcanalyzer` |
 | `--db` | `DMARCDB` | `<datadir>/dmarc.db` |
 | `--verbose`, `--loglevel` | `DMARCVERBOSE`, `DMARCLOGLEVEL` | `INFO` (logs go to stderr) |
@@ -86,6 +86,7 @@ Protocol notes:
 | Protocol | How messages are found | Message key (incremental state) | Permissions |
 |---|---|---|---|
 | msgraph | `/users/{mailbox}/mailFolders/{folder}/messages`, `$filter` on `receivedDateTime`, paged via `@odata.nextLink`; MIME via `$value` | Graph message id | `Mail.Read` (application); `Mail.ReadWrite` only with `--delete-after` |
+| ews | `FindItem` on the folder (well-known name such as `inbox` or an EWS folder id), restricted on `DateTimeReceived`, paged oldest first; MIME via `GetItem` | EWS item id | Mailbox of `--username` (on-premises Exchange; NTLM, Basic or Bearer) |
 | gmail | `users.messages.list` with `label:`/`after:`/`before:`/`subject:` query, paged via `pageToken`; `format=raw` | Gmail message id | `gmail.readonly`; `gmail.modify` only with `--delete-after` |
 | imap | `UID SEARCH SINCE/BEFORE` (whole days) + optional `SUBJECT`; `BODY[]` | `<UIDVALIDITY>:<UID>` (deletion refused if UIDVALIDITY changed) | mailbox login / XOAUTH2 |
 | pop3 | `UIDL`, then `TOP 0` for date/subject filters, `RETR` | UIDL (server must support UIDL) | mailbox login / XOAUTH2 |

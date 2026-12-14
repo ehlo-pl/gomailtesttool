@@ -53,11 +53,31 @@ func Parse(name string, settings map[string]any, lookupEnv func(string) (string,
 }
 
 // Viper returns a fresh viper holding the endpoint settings, suitable for
-// the protocol package's ConfigFromViper.
+// the protocol package's ConfigFromViper. viper rewrites the map it is
+// given (and nested maps) in place, so it gets a deep copy: Viper is safe to
+// call from several goroutines on one endpoint.
 func (e *Endpoint) Viper() *viper.Viper {
 	v := viper.New()
-	_ = v.MergeConfigMap(e.Settings)
+	_ = v.MergeConfigMap(copyMap(e.Settings))
 	return v
+}
+
+func copyMap(m map[string]any) map[string]any {
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		switch x := v.(type) {
+		case map[string]any:
+			v = copyMap(x)
+		case map[any]any:
+			c := make(map[any]any, len(x))
+			for kk, vv := range x {
+				c[kk] = vv
+			}
+			v = c
+		}
+		out[k] = v
+	}
+	return out
 }
 
 // String returns the setting as a string ("" when absent).

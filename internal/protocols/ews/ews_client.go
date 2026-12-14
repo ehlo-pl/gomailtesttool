@@ -66,6 +66,8 @@ type EWSClient struct {
 	config          *Config
 	ewsURL          string
 	autodiscoverURL string
+	// maxBody caps how much of a response is read (default maxResponseBodyBytes).
+	maxBody int64
 }
 
 // NewEWSClient builds an EWSClient with the appropriate transport based on config.
@@ -130,6 +132,7 @@ func NewEWSClient(config *Config) (*EWSClient, error) {
 		config:          config,
 		ewsURL:          ewsURL,
 		autodiscoverURL: autodiscoverURL,
+		maxBody:         maxResponseBodyBytes,
 	}, nil
 }
 
@@ -187,7 +190,7 @@ func (c *EWSClient) SendSOAPAction(ctx context.Context, soapBody, soapAction str
 		fmt.Printf("<<< HTTP %s\n", resp.Status)
 	}
 
-	respBody, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBodyBytes))
+	respBody, err := io.ReadAll(io.LimitReader(resp.Body, c.limit()))
 	if err != nil {
 		return nil, fmt.Errorf("reading response: %w", err)
 	}
@@ -228,7 +231,7 @@ func (c *EWSClient) SendAutodiscover(ctx context.Context, email string) ([]byte,
 		fmt.Printf("<<< HTTP %s\n", resp.Status)
 	}
 
-	respBody, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBodyBytes))
+	respBody, err := io.ReadAll(io.LimitReader(resp.Body, c.limit()))
 	if err != nil {
 		return nil, fmt.Errorf("reading response: %w", err)
 	}
@@ -238,6 +241,14 @@ func (c *EWSClient) SendAutodiscover(ctx context.Context, email string) ([]byte,
 	}
 
 	return respBody, nil
+}
+
+// limit returns the response size cap.
+func (c *EWSClient) limit() int64 {
+	if c.maxBody <= 0 {
+		return maxResponseBodyBytes
+	}
+	return c.maxBody
 }
 
 // EWSUrl returns the configured EWS endpoint URL.

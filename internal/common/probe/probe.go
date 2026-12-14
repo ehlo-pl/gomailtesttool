@@ -1,5 +1,6 @@
-// Package probe builds the probe messages testmailflow sends and recognizes
-// them again in a checked mailbox.
+// Package probe builds the probe messages that testmailflow and hybridtest
+// send and recognizes them again in a checked mailbox. It also extracts the
+// Exchange transport headers used to judge cross-premises (hybrid) delivery.
 package probe
 
 import (
@@ -46,11 +47,17 @@ func MessageID(token, from string) string {
 	return token + ".tmf@" + domain
 }
 
-// Build assembles the probe message. The token is carried in a header, the
-// subject and the body so it survives gateways that rewrite one of them.
+// Build assembles a testmailflow probe message. The token is carried in a
+// header, the subject and the body so it survives gateways that rewrite one
+// of them.
 func Build(flow, token, from string, to []string, sentAt time.Time) ([]byte, string, error) {
+	return BuildAs("testmailflow", flow, token, from, to, sentAt)
+}
+
+// BuildAs is Build with the name of the sending tool in the body text.
+func BuildAs(tool, flow, token, from string, to []string, sentAt time.Time) ([]byte, string, error) {
 	msgID := MessageID(token, from)
-	body := fmt.Sprintf("This is an automated mail flow probe sent by testmailflow.\r\n\r\n"+
+	body := fmt.Sprintf("This is an automated mail flow probe sent by "+tool+".\r\n\r\n"+
 		"Flow:  %s\r\nToken: %s\r\nSent:  %s\r\n\r\nNo action is required. The message can be deleted.\r\n",
 		flow, token, sentAt.UTC().Format(time.RFC3339))
 	raw, err := mimebuilder.Build(mimebuilder.Message{

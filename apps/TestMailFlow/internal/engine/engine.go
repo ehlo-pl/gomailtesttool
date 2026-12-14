@@ -18,9 +18,9 @@ import (
 
 	"github.com/ehlo-pl/gomailtesttool/apps/TestMailFlow/internal/config"
 	"github.com/ehlo-pl/gomailtesttool/apps/TestMailFlow/internal/eventlog"
-	"github.com/ehlo-pl/gomailtesttool/apps/TestMailFlow/internal/probe"
 	"github.com/ehlo-pl/gomailtesttool/apps/TestMailFlow/internal/store"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/fetch"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/probe"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/retry"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/send"
 )

@@ -18,8 +18,8 @@ import (
 
 // Protocols usable for each role.
 var (
-	SendProtocols  = []string{"smtp", "msgraph"}
-	CheckProtocols = []string{"msgraph", "gmail", "imap", "pop3"}
+	SendProtocols  = []string{"smtp", "msgraph", "ews"}
+	CheckProtocols = []string{"msgraph", "ews", "gmail", "imap", "pop3"}
 )
 
 // DefaultChecks is the check schedule from the original requirement:
@@ -183,6 +183,14 @@ func flowFromMap(m map[string]any, p *Plan) (*Flow, error) {
 	f.From = str(snd["from"])
 	if f.From == "" && sep.Protocol == "msgraph" {
 		f.From = sep.String("mailbox")
+	}
+	if f.From == "" && sep.Protocol == "ews" {
+		// EWS sends as the mailbox of the credentials: 'mailbox' when set,
+		// otherwise a UPN-style username.
+		f.From = sep.String("mailbox")
+		if u := sep.String("username"); f.From == "" && strings.Contains(u, "@") && !strings.Contains(u, `\`) {
+			f.From = u
+		}
 	}
 	if err := validation.ValidateEmail(f.From); err != nil {
 		return nil, fmt.Errorf("send.from: %w", err)
