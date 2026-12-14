@@ -22,6 +22,8 @@ type fakeGraphCalendar struct {
 	mu      sync.Mutex
 	posted  []map[string]any
 	deleted []string
+	queries []string
+	prefer  string
 }
 
 // decodeBody reads a JSON request body, gzip-compressed or not (the Kiota
@@ -72,6 +74,24 @@ func newTestCalendar(t *testing.T, f *fakeGraphCalendar) *Calendar {
 			f.posted = append(f.posted, decodeBody(t, r))
 			w.WriteHeader(http.StatusCreated)
 			_, _ = io.WriteString(w, `{"id":"AAMkEvent"}`)
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/calendarView"):
+			f.queries = append(f.queries, r.URL.RawQuery)
+			f.prefer = r.Header.Get("Prefer")
+			_, _ = io.WriteString(w, `{"value":[
+{"id":"EvtA","subject":"hybridtest meeting abc","isOrganizer":false,"responseStatus":{"response":"tentativelyAccepted"},
+ "start":{"dateTime":"2026-12-15T10:00:00.0000000","timeZone":"UTC"},"end":{"dateTime":"2026-12-15T10:30:00.0000000","timeZone":"UTC"}},
+{"id":"EvtB","subject":"mine","isOrganizer":true,"responseStatus":{"response":"organizer"},
+ "start":{"dateTime":"2026-12-15T11:00:00.0000000","timeZone":"UTC"},"end":{"dateTime":"2026-12-15T12:00:00.0000000","timeZone":"UTC"}}]}`)
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/accept"):
+			body := decodeBody(t, r)
+			body["path"] = r.URL.Path
+			f.posted = append(f.posted, body)
+			w.WriteHeader(http.StatusAccepted)
+		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/events/"):
+			f.queries = append(f.queries, r.URL.RawQuery)
+			_, _ = io.WriteString(w, `{"id":"EvtB","attendees":[
+{"type":"required","emailAddress":{"address":"op1@contoso.com","name":"Op 1"},"status":{"response":"accepted","time":"2026-12-14T10:00:00Z"}},
+{"type":"required","emailAddress":{"address":"op2@contoso.com"},"status":{"response":"none","time":"0001-01-01T00:00:00Z"}}]}`)
 		case r.Method == http.MethodDelete && strings.Contains(r.URL.Path, "/events/"):
 			f.deleted = append(f.deleted, r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:])
 			w.WriteHeader(http.StatusNoContent)
