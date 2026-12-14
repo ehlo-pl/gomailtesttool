@@ -317,7 +317,7 @@ func TestBackendEndToEndEWS(t *testing.T) {
 	}
 	for _, res := range results {
 		if res.Status != suite.Pass {
-			t.Errorf("%s: %s %s", res.Spec.ID, res.Status, res.Message)
+			t.Errorf("%s: %s %s", res.ID, res.Status, res.Message)
 		}
 	}
 
