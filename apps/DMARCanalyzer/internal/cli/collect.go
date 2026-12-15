@@ -27,6 +27,7 @@ import (
 	"github.com/ehlo-pl/gomailtesttool/internal/common/bootstrap"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/export"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/fetch"
+	"github.com/ehlo-pl/gomailtesttool/internal/protocols/ews"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/gmail"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/imap"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/msgraph"
@@ -60,6 +61,23 @@ func protocolSources() []protocolSource {
 				}
 				s, err := msgraph.OpenFetchSession(ctx, cfg, log)
 				return s, cfg.Mailbox, err
+			},
+		},
+		{
+			name: "ews", short: "Collect from an on-premises Exchange mailbox via EWS",
+			register: ews.RegisterPersistentFlags, bind: ews.BindEnvs,
+			open: func(ctx context.Context, v *viper.Viper, log *slog.Logger, _ bool) (fetch.Session, string, error) {
+				cfg := ews.ConfigFromViper(v)
+				cfg.VerboseMode = false
+				if err := ews.PrepareConfig(cfg); err != nil {
+					return nil, "", err
+				}
+				id := cfg.MailboxAddress()
+				if id == "" {
+					id = cfg.Username + "@" + cfg.Host
+				}
+				s, err := ews.OpenFetchSession(ctx, cfg, log)
+				return s, id, err
 			},
 		},
 		{
@@ -126,8 +144,8 @@ Collection is incremental: every downloaded message key is remembered, and witho
 last 30 days). Re-running never downloads the same message twice.
 
 Protocol flags and environment variables are the same as for 'gomailtest <protocol>'
-(e.g. MSGRAPHTENANTID, GMAILCREDENTIALS, IMAPHOST, POP3USERNAME); a --config file may
-hold them under msgraph:/gmail:/imap:/pop3: sections.`,
+(e.g. MSGRAPHTENANTID, EWSHOST, GMAILCREDENTIALS, IMAPHOST, POP3USERNAME); a --config file may
+hold them under msgraph:/ews:/gmail:/imap:/pop3: sections.`,
 	}
 	for _, ps := range protocolSources() {
 		cmd.AddCommand(newCollectProtoCmd(v, ps, false))
