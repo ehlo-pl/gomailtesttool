@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-1. **Go 1.25+**: [Download Go](https://golang.org/dl/)
+1. **Go 1.27+**: [Download Go](https://golang.org/dl/)
 2. **Git**: [Download Git](https://git-scm.com/downloads)
 
 ## Quick Build (All Tools)
@@ -210,7 +210,7 @@ All dependencies are necessary for functionality. Further reduction would requir
 
 **"package X is not in GOROOT"**
 - Run `go mod download` from project root
-- Ensure Go 1.25 or later
+- Ensure Go 1.27 or later
 
 **"Access Denied" on Windows**
 - Close any running instances of the tool
