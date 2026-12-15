@@ -195,7 +195,7 @@ Hello {{.Name}}, this message came from an EML template.
 | `--kdc` | KDC address for GSSAPI (uses DNS SRV if omitted) | `SMTPKDC` | — |
 | `--starttls` | Require STARTTLS on any port; fails if the server does not offer it. Without it, `testauth`/`sendmail` upgrade when offered on ports 25, 587, 2525, 2526, 1025, and on any port when authenticating to a server that advertises `AUTH` only after STARTTLS | `SMTPSTARTTLS` | false |
 | `--smtps` | Use implicit TLS (port 465) | `SMTPSMTPS` | false |
-| `--no-starttls` | Force plain connection: disable STARTTLS (including the automatic upgrade `sendmail`/`testauth` perform when the server advertises it); errors if `--starttls` is also set | `SMTPNOSTARTTLS` | false |
+| `--no-starttls` | Troubleshooting opt-in: authenticate without TLS and disable STARTTLS (including the automatic upgrade). A password or token is refused when the session is still plaintext unless this flag is set. Errors if `--starttls` is also set | `SMTPNOSTARTTLS` | false |
 | `--no-smtps` | Force plain connection: errors if `--smtps` is also set | `SMTPNOSMTPS` | false |
 | `--skipverify` | Skip TLS certificate verification | `SMTPSKIPVERIFY` | false |
 | `--tlsversion` | Minimum TLS version: 1.2, 1.3 | `SMTPTLSVERSION` | 1.2 |

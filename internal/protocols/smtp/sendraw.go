@@ -84,6 +84,22 @@ func hasCredentials(c *Config) bool {
 	return c.Username != "" && (c.Password != "" || c.AccessToken != "")
 }
 
+// insecureAuthNote is the troubleshooting explanation for --no-starttls.
+const insecureAuthNote = "--no-starttls authenticates without TLS; this is for troubleshooting only"
+
+// refusePlaintextCredentials blocks a password or token on a connection that
+// never reached TLS. --no-starttls is the explicit opt-in: warn is then true
+// and err is nil, and the caller still authenticates.
+func refusePlaintextCredentials(c *Config, tlsUp bool) (warn bool, err error) {
+	if !hasCredentials(c) || tlsUp {
+		return false, nil
+	}
+	if c.NoStartTLS {
+		return true, nil
+	}
+	return false, errors.New("refusing to authenticate without TLS; pass --no-starttls to allow plaintext authentication for troubleshooting")
+}
+
 // Send connects, upgrades to TLS when available, authenticates when
 // credentials are configured and submits m.Raw.
 func (s *rawSender) Send(ctx context.Context, m send.Message) (send.Result, error) {
@@ -138,6 +154,12 @@ func (s *rawSender) Send(ctx context.Context, m send.Message) (send.Result, erro
 	}
 	if st := client.GetTLSState(); st != nil {
 		res.TLSVersion = tlsutil.TLSVersionString(st.Version)
+	}
+
+	if warn, err := refusePlaintextCredentials(&cfg, client.GetTLSState() != nil); err != nil {
+		return res, err
+	} else if warn {
+		s.log.Warn(insecureAuthNote)
 	}
 
 	if hasCredentials(&cfg) {

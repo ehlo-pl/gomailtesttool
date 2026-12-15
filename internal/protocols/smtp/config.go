@@ -137,7 +137,7 @@ func RegisterPersistentFlags(cmd *cobra.Command) {
 	// TLS
 	f.Bool("starttls", false, "Force STARTTLS usage (env: SMTPSTARTTLS)")
 	f.Bool("smtps", false, "Use SMTPS (implicit TLS), typically on port 465 (env: SMTPSMTPS)")
-	f.Bool("no-starttls", false, "Force plain connection: disable STARTTLS (including automatic upgrade) even if the server advertises it; error if --starttls is also set (env: SMTPNOSTARTTLS)")
+	f.Bool("no-starttls", false, "Troubleshooting: authenticate without TLS and disable STARTTLS, including the automatic upgrade; error if --starttls is also set (env: SMTPNOSTARTTLS)")
 	f.Bool("no-smtps", false, "Force plain connection: error if --smtps is also set (env: SMTPNOSMTPS)")
 	f.Bool("skipverify", false, "Skip TLS certificate verification (insecure) (env: SMTPSKIPVERIFY)")
 	f.String("tlsversion", "1.2", "TLS version to use (exact): 1.2, 1.3 (env: SMTPTLSVERSION)")

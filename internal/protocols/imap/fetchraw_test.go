@@ -78,6 +78,7 @@ func TestFetchSessionIMAP(t *testing.T) {
 	cfg := NewConfig()
 	cfg.Host, cfg.Port = "127.0.0.1", port
 	cfg.Username, cfg.Password, cfg.AuthMethod = "dmarc", "secret", "LOGIN"
+	cfg.NoStartTLS = true // in-process server speaks plaintext IMAP
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx := context.Background()
 

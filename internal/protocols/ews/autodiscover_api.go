@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -143,6 +144,24 @@ type AutodiscoverV2Result struct {
 	Elapsed  time.Duration `json:"elapsed"`
 }
 
+// autodiscoverV2Config is the TLS client config for the v2 request. The
+// well-known Exchange Online host is always verified, even when the
+// on-premises config set skipverify for a private certificate. ServerName
+// follows the v2 host so the pinned name matches the dialed server.
+func autodiscoverV2Config(config *Config, host string) *Config {
+	cfg := *config
+	cfg.AuthMethod = "Basic" // no NTLM negotiator: the request is anonymous
+	name := host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		name = h
+	}
+	cfg.Host = name
+	if strings.EqualFold(name, DefaultCloudAutodiscoverHost) {
+		cfg.SkipVerify = false
+	}
+	return &cfg
+}
+
 // AutodiscoverV2 queries the anonymous JSON Autodiscover v2 endpoint of host
 // (default outlook.office365.com) for the EWS URL of email. It uses the TLS,
 // proxy and address-family settings of config, but no credentials.
@@ -153,9 +172,8 @@ func AutodiscoverV2(ctx context.Context, config *Config, host, email string) (*A
 	if email == "" {
 		return nil, errors.New("autodiscover v2: email is required")
 	}
-	cfg := *config
-	cfg.AuthMethod = "Basic" // no NTLM negotiator: the request is anonymous
-	client, err := NewEWSClient(&cfg)
+	cfg := autodiscoverV2Config(config, host)
+	client, err := NewEWSClient(cfg)
 	if err != nil {
 		return nil, err
 	}

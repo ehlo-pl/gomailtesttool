@@ -179,6 +179,25 @@ func SendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 		return errors.New(msg)
 	}
 
+	if warn, err := refusePlaintextCredentials(config, client.GetTLSState() != nil); err != nil {
+		msg := err.Error()
+		fmt.Printf("✗ %s\n", msg)
+		tlsData := formatTLSInfoForCSV(tlsState, client.GetHost())
+		if logErr := writeSMTPCSVRow(csvLogger, []string{
+			config.Action, "FAILURE", config.Host, fmt.Sprintf("%d", config.Port),
+			config.ConnectAddress, config.From, strings.Join(config.To, ", "), strings.Join(config.Cc, ", "), strings.Join(config.Bcc, ", "), config.Subject, bodyType, attachmentCountStr, "", "",
+			tlsData.TLSVersion, tlsData.CipherSuite, tlsData.CipherStrength,
+			tlsData.CertSubject, tlsData.CertIssuer, tlsData.CertSANs,
+			tlsData.CertValidFrom, tlsData.CertValidTo, tlsData.VerificationStatus,
+			msg,
+		}); logErr != nil {
+			logger.LogError(slogLogger, "Failed to write CSV row", "error", logErr)
+		}
+		return err
+	} else if warn {
+		fmt.Println("Warning: " + insecureAuthNote)
+	}
+
 	// Authenticate if credentials provided (password or access token)
 	if hasCredentials(config) {
 		fmt.Println("Authenticating...")

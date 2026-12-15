@@ -273,6 +273,7 @@ func (c *EWSClient) applyAuth(req *http.Request) {
 // buildTLSConfig returns the tls.Config for the given Config.
 func buildTLSConfig(config *Config) (*tls.Config, error) {
 	tlsCfg := &tls.Config{
+		ServerName:         config.Host,       // pin verification to --host, not a path-rewritten URL
 		InsecureSkipVerify: config.SkipVerify, //nolint:gosec // user-controlled flag with warning shown in validateConfiguration
 		MinVersion:         tlsutil.ParseTLSVersion(config.TLSVersion),
 	}

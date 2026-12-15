@@ -109,6 +109,39 @@ func (f *fakeSMTP) serve(conn net.Conn) {
 	}
 }
 
+func TestRefusePlaintextCredentials(t *testing.T) {
+	withSecret := &Config{Username: "u", Password: "p"}
+	if _, err := refusePlaintextCredentials(withSecret, false); err == nil || !strings.Contains(err.Error(), "--no-starttls") {
+		t.Fatalf("err = %v, want a --no-starttls refusal", err)
+	}
+	withSecret.NoStartTLS = true
+	warn, err := refusePlaintextCredentials(withSecret, false)
+	if err != nil || !warn {
+		t.Fatalf("opt-in: warn=%v err=%v, want warn and nil", warn, err)
+	}
+	if warn, err := refusePlaintextCredentials(withSecret, true); err != nil || warn {
+		t.Fatalf("tls session: warn=%v err=%v, want neither", warn, err)
+	}
+	if _, err := refusePlaintextCredentials(&Config{}, false); err != nil {
+		t.Fatalf("anonymous: %v", err)
+	}
+}
+
+func TestOpenSender_RefusesPlaintextAuth(t *testing.T) {
+	srv := newFakeSMTP(t)
+	cfg := NewConfig()
+	cfg.Host, cfg.Port, cfg.Timeout = "127.0.0.1", srv.port(), 5*time.Second
+	cfg.Username, cfg.Password = "u", "p"
+	s, err := OpenSender(cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.Send(context.Background(), send.Message{From: "a@example.com", To: []string{"b@example.net"}, Raw: []byte("Subject: x\r\n\r\ny\r\n")})
+	if err == nil || !strings.Contains(err.Error(), "without TLS") {
+		t.Fatalf("Send() error = %v, want plaintext refusal", err)
+	}
+}
+
 func TestOpenSender_SendsRawMessage(t *testing.T) {
 	srv := newFakeSMTP(t)
 	cfg := NewConfig()

@@ -134,7 +134,7 @@ gomailtest pop3 exportmessages --host pop.example.com --username user@example.co
 | `--pop3s` | Use POP3S (implicit TLS on port 995) | `POP3POP3S` | false |
 | `--starttls` | Force STLS upgrade | `POP3STARTTLS` | false |
 | `--no-pop3s` | Force plain connection: errors if `--pop3s` is also set | `POP3NOPOP3S` | false |
-| `--no-starttls` | Force plain connection: errors if `--starttls` is also set | `POP3NOSTARTTLS` | false |
+| `--no-starttls` | Troubleshooting opt-in: log in without TLS. Login actions otherwise enable STLS and fail if the server does not offer it. Errors if `--starttls` is also set | `POP3NOSTARTTLS` | false |
 | `--skipverify` | Skip TLS certificate verification | `POP3SKIPVERIFY` | false |
 | `--tlsversion` | TLS version: 1.2, 1.3 | `POP3TLSVERSION` | 1.2 |
 | `--address` | Optional: connect to this IP/host instead of --host (e.g. behind a load balancer); --host is still used for SNI/certificate checks and auth | `POP3ADDRESS` | — |

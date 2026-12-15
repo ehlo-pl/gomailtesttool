@@ -175,6 +175,7 @@ gomailtest jmap exportmessages --host jmap.fastmail.com \
 | `--accesstoken` | Access token for Bearer authentication | `JMAPACCESSTOKEN` | — |
 | `--authmethod` | Auth method: auto, basic, bearer | `JMAPAUTHMETHOD` | auto |
 | `--skipverify` | Skip TLS certificate verification | `JMAPSKIPVERIFY` | false |
+| `--allow-http` | Troubleshooting: allow an `http://` value in `--host` and send credentials in cleartext. A normal hostname is always `https`. An `https://` URL in `--host` is rejected | `JMAPALLOWHTTP` | false |
 | `--to` / `--cc` / `--bcc` | Comma-separated recipients (sendmail) | `JMAPTO` / `JMAPCC` / `JMAPBCC` | — |
 | `--subject` | Email subject (sendmail); subject substring to search for (exportmessages) | `JMAPSUBJECT` | Automated Tool Notification (empty for exportmessages) |
 | `--body` | Email body text (sendmail) | `JMAPBODY` | test message |

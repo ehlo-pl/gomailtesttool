@@ -150,6 +150,25 @@ func testAuth(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 		return errors.New(msg)
 	}
 
+	if warn, err := refusePlaintextCredentials(config, client.GetTLSState() != nil); err != nil {
+		msg := err.Error()
+		fmt.Printf("✗ %s\n", msg)
+		tlsData := formatTLSInfoForCSV(tlsState, client.GetHost())
+		if logErr := csvLogger.WriteRow([]string{
+			config.Action, "FAILURE", config.Host, fmt.Sprintf("%d", config.Port),
+			config.ConnectAddress, config.Username, "", "", "FAILURE",
+			tlsData.TLSVersion, tlsData.CipherSuite, tlsData.CipherStrength,
+			tlsData.CertSubject, tlsData.CertIssuer, tlsData.CertSANs,
+			tlsData.CertValidFrom, tlsData.CertValidTo, tlsData.VerificationStatus,
+			msg,
+		}); logErr != nil {
+			logger.LogError(slogLogger, "Failed to write CSV row", "error", logErr)
+		}
+		return err
+	} else if warn {
+		fmt.Println("Warning: " + insecureAuthNote)
+	}
+
 	// Check for AUTH capability. This must follow the TLS upgrade: many
 	// servers advertise AUTH only on an encrypted connection.
 	authMechanisms := caps.GetAuthMechanisms()
