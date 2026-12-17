@@ -69,6 +69,8 @@ func TestValidateConfiguration_Host(t *testing.T) {
 	}{
 		{"valid host", "jmap.example.com", false},
 		{"empty host", "", true},
+		{"http URL", "http://jmap.example.com", true},
+		{"https URL", "https://jmap.example.com", true},
 	}
 
 	for _, tt := range tests {

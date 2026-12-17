@@ -139,7 +139,7 @@ gomailtest imap exportmessages --host imap.example.com --username user@example.c
 | `--imaps` | Use IMAPS (implicit TLS on port 993) | `IMAPIMAPS` | false |
 | `--starttls` | Force STARTTLS upgrade | `IMAPSTARTTLS` | false |
 | `--no-imaps` | Force plain connection: errors if `--imaps` is also set | `IMAPNOIMAPS` | false |
-| `--no-starttls` | Force plain connection: errors if `--starttls` is also set | `IMAPNOSTARTTLS` | false |
+| `--no-starttls` | Troubleshooting opt-in: log in without TLS. Login actions otherwise enable STARTTLS and fail if the server does not offer it. Errors if `--starttls` is also set | `IMAPNOSTARTTLS` | false |
 | `--skipverify` | Skip TLS certificate verification | `IMAPSKIPVERIFY` | false |
 | `--tlsversion` | TLS version: 1.2, 1.3 | `IMAPTLSVERSION` | 1.2 |
 | `--address` | Optional: connect to this IP/host instead of --host (e.g. behind a load balancer); --host is still used for SNI/certificate checks and auth | `IMAPADDRESS` | — |

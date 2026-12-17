@@ -126,7 +126,7 @@ func (s *Server) sendSMTP(ctx context.Context, req smtpSendRequest, csvLogger lo
 
 	if err := smtp.SendMail(sendCtx, &cfg, csvLogger, s.logger); err != nil {
 		s.logger.Error("SMTP sendmail failed", "error", err)
-		return internalError(err.Error())
+		return internalError("send failed")
 	}
 	return nil
 }
@@ -176,7 +176,7 @@ func (s *Server) sendMsgraph(ctx context.Context, req msgraphSendRequest, csvLog
 
 	if err := msgraph.SendEmail(sendCtx, s.graphClient, cfg.Mailbox, req.To, req.Cc, req.Bcc, req.Subject, req.Body, req.BodyHTML, nil, &cfg, csvLogger); err != nil {
 		s.logger.Error("Graph sendmail failed", "error", err)
-		return internalError(err.Error())
+		return internalError("send failed")
 	}
 	return nil
 }
@@ -235,7 +235,7 @@ func (s *Server) sendEWS(ctx context.Context, req ewsSendRequest, csvLogger logg
 
 	if err := ews.SendMail(sendCtx, &cfg, csvLogger, s.logger); err != nil {
 		s.logger.Error("EWS sendmail failed", "error", err)
-		return internalError(err.Error())
+		return internalError("send failed")
 	}
 	return nil
 }
@@ -297,7 +297,7 @@ func (s *Server) sendGmail(ctx context.Context, req gmailSendRequest, csvLogger 
 
 	if err := gmail.SendEmail(sendCtx, s.gmailSvc, &cfg, csvLogger); err != nil {
 		s.logger.Error("Gmail sendmail failed", "error", err)
-		return internalError(err.Error())
+		return internalError("send failed")
 	}
 	return nil
 }

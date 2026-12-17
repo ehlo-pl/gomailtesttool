@@ -26,6 +26,8 @@ func TestPrepareConfig(t *testing.T) {
 		{"bearer", Config{Host: "mail.contoso.com", AccessToken: "tok"}, "", "Bearer"},
 		{"no password", Config{Host: "mail.contoso.com", Username: "u@contoso.com"}, "'password' is required", ""},
 		{"bad method", Config{Host: "mail.contoso.com", Username: "u", Password: "p", AuthMethod: "Kerberos"}, "unsupported auth method", ""},
+		{"path retarget", Config{Host: "mail.contoso.com", Username: "u", Password: "p", EWSPath: "@evil.example/EWS/Exchange.asmx"}, "invalid ewspath", ""},
+		{"http without opt-in", Config{Host: "mail.contoso.com", Port: 80, Username: "u", Password: "p"}, "port 80", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -47,6 +49,16 @@ func TestPrepareConfig(t *testing.T) {
 				t.Errorf("defaults not applied: port %d path %q", cfg.Port, cfg.EWSPath)
 			}
 		})
+	}
+}
+
+func TestPrepareConfigAllowsHTTPWhenAsked(t *testing.T) {
+	cfg := Config{Host: "mail.contoso.com", Port: 80, Username: "u@contoso.com", Password: "p", AllowInsecureAuth: true}
+	if err := PrepareConfig(&cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Port != 80 || cfg.AuthMethod != "Basic" {
+		t.Fatalf("port %d auth %s", cfg.Port, cfg.AuthMethod)
 	}
 }
 

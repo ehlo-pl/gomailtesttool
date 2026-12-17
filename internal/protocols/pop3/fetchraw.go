@@ -23,6 +23,12 @@ type fetchSession struct {
 
 // OpenFetchSession connects (with STLS when configured) and authenticates.
 func OpenFetchSession(ctx context.Context, config *Config, log *slog.Logger) (fetch.Session, error) {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	if enableSTLSForAuth(config) {
+		log.Warn(insecureAuthNote)
+	}
 	c := NewPOP3Client(config)
 	if err := c.Connect(ctx); err != nil {
 		return nil, fmt.Errorf("pop3 connect %s:%d: %w", config.Host, config.Port, err)

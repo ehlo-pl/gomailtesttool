@@ -465,6 +465,9 @@ func TestBuildTLSConfig(t *testing.T) {
 		if cfg.InsecureSkipVerify {
 			t.Fatalf("InsecureSkipVerify = true, want false")
 		}
+		if cfg.ServerName != "" {
+			t.Fatalf("ServerName = %q, want empty", cfg.ServerName)
+		}
 	})
 
 	t.Run("tls 1.3 and skip verify", func(t *testing.T) {
@@ -477,6 +480,16 @@ func TestBuildTLSConfig(t *testing.T) {
 		}
 		if !cfg.InsecureSkipVerify {
 			t.Fatalf("InsecureSkipVerify = false, want true")
+		}
+	})
+
+	t.Run("server name is the configured host", func(t *testing.T) {
+		cfg, err := buildTLSConfig(&Config{Host: "mail.example.com", TLSVersion: "1.2"})
+		if err != nil {
+			t.Fatalf("buildTLSConfig() error = %v", err)
+		}
+		if cfg.ServerName != "mail.example.com" {
+			t.Fatalf("ServerName = %q", cfg.ServerName)
 		}
 	})
 }

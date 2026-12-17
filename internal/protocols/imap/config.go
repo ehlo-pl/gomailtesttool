@@ -114,7 +114,7 @@ func RegisterPersistentFlags(cmd *cobra.Command) {
 	// TLS
 	f.Bool("starttls", false, "Force STARTTLS usage (env: IMAPSTARTTLS)")
 	f.Bool("imaps", false, "Use IMAPS (implicit TLS), typically on port 993 (env: IMAPIMAPS)")
-	f.Bool("no-starttls", false, "Force plain connection: disable STARTTLS; error if --starttls is also set (env: IMAPNOSTARTTLS)")
+	f.Bool("no-starttls", false, "Troubleshooting: log in without TLS and disable STARTTLS; error if --starttls is also set (env: IMAPNOSTARTTLS)")
 	f.Bool("no-imaps", false, "Force plain connection: error if --imaps is also set (env: IMAPNOIMAPS)")
 	f.Bool("skipverify", false, "Skip TLS certificate verification (insecure) (env: IMAPSKIPVERIFY)")
 	f.String("tlsversion", "1.2", "TLS version to use (exact): 1.2, 1.3 (env: IMAPTLSVERSION)")
@@ -367,6 +367,9 @@ func validateConfiguration(config *Config) error {
 			}
 		} else if config.Password == "" {
 			return fmt.Errorf("%s requires --password (or --accesstoken for XOAUTH2)", config.Action)
+		}
+		if enableSTARTTLSForAuth(config) {
+			fmt.Println("Warning: " + insecureAuthNote)
 		}
 	}
 

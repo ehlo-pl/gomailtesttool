@@ -88,6 +88,9 @@ func bracketIPv6(host string) string {
 
 // Discover fetches the JMAP session from the well-known URL.
 func (c *JMAPClient) Discover(ctx context.Context) (*protocol.Session, error) {
+	if err := jmapHostOK(c.config); err != nil {
+		return nil, err
+	}
 	url := c.GetDiscoveryURL()
 
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)

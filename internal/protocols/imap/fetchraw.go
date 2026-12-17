@@ -26,6 +26,12 @@ type fetchSession struct {
 // OpenFetchSession connects and authenticates using config (host, TLS and
 // credentials as for the other imap actions). The mailbox is selected on Fetch.
 func OpenFetchSession(ctx context.Context, config *Config, log *slog.Logger) (fetch.Session, error) {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	if enableSTARTTLSForAuth(config) {
+		log.Warn(insecureAuthNote)
+	}
 	c := NewIMAPClient(config)
 	if err := c.Connect(ctx); err != nil {
 		return nil, fmt.Errorf("imap connect %s:%d: %w", config.Host, config.Port, err)

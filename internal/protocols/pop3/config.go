@@ -115,7 +115,7 @@ func RegisterPersistentFlags(cmd *cobra.Command) {
 	// TLS
 	f.Bool("starttls", false, "Force STLS usage (env: POP3STARTTLS)")
 	f.Bool("pop3s", false, "Use POP3S (implicit TLS), typically on port 995 (env: POP3POP3S)")
-	f.Bool("no-starttls", false, "Force plain connection: disable STLS; error if --starttls is also set (env: POP3NOSTARTTLS)")
+	f.Bool("no-starttls", false, "Troubleshooting: log in without TLS and disable STLS; error if --starttls is also set (env: POP3NOSTARTTLS)")
 	f.Bool("no-pop3s", false, "Force plain connection: error if --pop3s is also set (env: POP3NOPOP3S)")
 	f.Bool("skipverify", false, "Skip TLS certificate verification (insecure) (env: POP3SKIPVERIFY)")
 	f.String("tlsversion", "1.2", "TLS version to use (exact): 1.2, 1.3 (env: POP3TLSVERSION)")
@@ -368,6 +368,9 @@ func validateConfiguration(config *Config) error {
 			}
 		} else if config.Password == "" {
 			return fmt.Errorf("%s requires --password (or --accesstoken for XOAUTH2)", config.Action)
+		}
+		if enableSTLSForAuth(config) {
+			fmt.Println("Warning: " + insecureAuthNote)
 		}
 	}
 

@@ -37,6 +37,23 @@ type MailboxInfo struct {
 	Unseen     uint32
 }
 
+// insecureAuthNote explains the --no-starttls troubleshooting opt-in.
+const insecureAuthNote = "--no-starttls authenticates without TLS; this is for troubleshooting only"
+
+// enableSTARTTLSForAuth turns STARTTLS on before a login unless the session
+// is already implicit TLS or the operator passed --no-starttls. It reports
+// whether that opt-in is in use so the caller can warn.
+func enableSTARTTLSForAuth(config *Config) (plain bool) {
+	if config.IMAPS || config.StartTLS {
+		return false
+	}
+	if config.NoStartTLS {
+		return config.Password != "" || config.AccessToken != ""
+	}
+	config.StartTLS = true
+	return false
+}
+
 // NewIMAPClient creates a new IMAP client.
 func NewIMAPClient(config *Config) *IMAPClient {
 	var limiter *ratelimit.Limiter

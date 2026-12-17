@@ -79,8 +79,9 @@ type Config struct {
 	SendMeetingResponse bool   // Whether to send the response to the organizer (default: true)
 
 	// TLS configuration
-	SkipVerify bool
-	TLSVersion string // 1.2, 1.3
+	SkipVerify        bool
+	AllowInsecureAuth bool   // troubleshooting: send credentials over HTTP port 80
+	TLSVersion        string // 1.2, 1.3
 
 	// Network configuration
 	ProxyURL string
@@ -158,6 +159,7 @@ func RegisterPersistentFlags(cmd *cobra.Command) {
 
 	// TLS
 	f.Bool("skipverify", false, "Skip TLS certificate verification — use for self-signed certs (env: EWSSKIPVERIFY)")
+	f.Bool("allow-insecure-auth", false, "Troubleshooting: send credentials over HTTP port 80 (env: EWSALLOWINSECUREAUTH)")
 	f.String("tlsversion", "1.2", "Minimum TLS version: 1.2, 1.3 (env: EWSTLSVERSION)")
 
 	// Network
@@ -175,52 +177,53 @@ func RegisterPersistentFlags(cmd *cobra.Command) {
 // BindEnvs registers Viper environment variable bindings for all ews config keys.
 func BindEnvs(v *viper.Viper) {
 	bindings := map[string]string{
-		"quiet":              "EWSQUIET",
-		"host":               "EWSHOST",
-		"port":               "EWSPORT",
-		"timeout":            "EWSTIMEOUT",
-		"ewspath":            "EWSPATH",
-		"autodiscoverpath":   "EWSAUTODISCOVERPATH",
-		"username":           "EWSUSERNAME",
-		"password":           "EWSPASSWORD",
-		"accesstoken":        "EWSACCESSTOKEN",
-		"authmethod":         "EWSAUTHMETHOD",
-		"domain":             "EWSDOMAIN",
-		"mailbox":            "EWSMAILBOX",
-		"skipverify":         "EWSSKIPVERIFY",
-		"tlsversion":         "EWSTLSVERSION",
-		"to":                 "EWSTO",
-		"cc":                 "EWSCC",
-		"bcc":                "EWSBCC",
-		"subject":            "EWSSUBJECT",
-		"body":               "EWSBODY",
-		"bodyhtml":           "EWSBODYHTML",
-		"body-source":        "EWSBODYSOURCE",
-		"body-categories":    "EWSBODYCATEGORIES",
-		"template":           "EWSTEMPLATE",
-		"template-vars":      "EWSTEMPLATEVARS",
-		"attachments":        "EWSATTACHMENTS",
-		"inline-attachments": "EWSINLINEATTACHMENTS",
-		"save-to-sent":       "EWSSAVETOSENT",
-		"start":              "EWSSTART",
-		"end":                "EWSEND",
-		"messageid":          "EWSMESSAGEID",
-		"messageidsuffix":    "EWSMESSAGEIDSUFFIX",
-		"exportdir":          "EWSEXPORTDIR",
-		"delete":             "EWSDELETE",
-		"count":              "EWSCOUNT",
-		"duration":           "EWSDURATION",
-		"timezone":           "EWSTIMEZONE",
-		"interval":           "EWSINTERVAL",
-		"proxy":              "EWSPROXY",
-		"ipv4":               "EWSIPV4",
-		"ipv6":               "EWSIPV6",
-		"logformat":          "EWSLOGFORMAT",
-		"item-id":            "EWSITEMID",
-		"change-key":         "EWSCHANGEKEY",
-		"response":           "EWSRESPONSE",
-		"comment":            "EWSCOMMENT",
-		"send-response":      "EWSSENDRESPONSE",
+		"quiet":               "EWSQUIET",
+		"host":                "EWSHOST",
+		"port":                "EWSPORT",
+		"timeout":             "EWSTIMEOUT",
+		"ewspath":             "EWSPATH",
+		"autodiscoverpath":    "EWSAUTODISCOVERPATH",
+		"username":            "EWSUSERNAME",
+		"password":            "EWSPASSWORD",
+		"accesstoken":         "EWSACCESSTOKEN",
+		"authmethod":          "EWSAUTHMETHOD",
+		"domain":              "EWSDOMAIN",
+		"mailbox":             "EWSMAILBOX",
+		"skipverify":          "EWSSKIPVERIFY",
+		"allow-insecure-auth": "EWSALLOWINSECUREAUTH",
+		"tlsversion":          "EWSTLSVERSION",
+		"to":                  "EWSTO",
+		"cc":                  "EWSCC",
+		"bcc":                 "EWSBCC",
+		"subject":             "EWSSUBJECT",
+		"body":                "EWSBODY",
+		"bodyhtml":            "EWSBODYHTML",
+		"body-source":         "EWSBODYSOURCE",
+		"body-categories":     "EWSBODYCATEGORIES",
+		"template":            "EWSTEMPLATE",
+		"template-vars":       "EWSTEMPLATEVARS",
+		"attachments":         "EWSATTACHMENTS",
+		"inline-attachments":  "EWSINLINEATTACHMENTS",
+		"save-to-sent":        "EWSSAVETOSENT",
+		"start":               "EWSSTART",
+		"end":                 "EWSEND",
+		"messageid":           "EWSMESSAGEID",
+		"messageidsuffix":     "EWSMESSAGEIDSUFFIX",
+		"exportdir":           "EWSEXPORTDIR",
+		"delete":              "EWSDELETE",
+		"count":               "EWSCOUNT",
+		"duration":            "EWSDURATION",
+		"timezone":            "EWSTIMEZONE",
+		"interval":            "EWSINTERVAL",
+		"proxy":               "EWSPROXY",
+		"ipv4":                "EWSIPV4",
+		"ipv6":                "EWSIPV6",
+		"logformat":           "EWSLOGFORMAT",
+		"item-id":             "EWSITEMID",
+		"change-key":          "EWSCHANGEKEY",
+		"response":            "EWSRESPONSE",
+		"comment":             "EWSCOMMENT",
+		"send-response":       "EWSSENDRESPONSE",
 	}
 	for key, env := range bindings {
 		_ = v.BindEnv(key, env)
@@ -342,6 +345,7 @@ func ConfigFromViper(v *viper.Viper) *Config {
 		Comment:               v.GetString("comment"),
 		SendMeetingResponse:   v.GetBool("send-response"),
 		SkipVerify:            v.GetBool("skipverify"),
+		AllowInsecureAuth:     v.GetBool("allow-insecure-auth"),
 		TLSVersion:            tlsVersion,
 		ProxyURL:              v.GetString("proxy"),
 		IPv4Only:              v.GetBool("ipv4"),
@@ -412,6 +416,18 @@ func validateConfiguration(config *Config) error {
 	}
 	if err := validation.ValidatePort(config.Port); err != nil {
 		return fmt.Errorf("invalid port: %w", err)
+	}
+	if err := validateEndpointPath("ewspath", config.EWSPath); err != nil {
+		return err
+	}
+	if err := validateEndpointPath("autodiscoverpath", config.AutodiscoverPath); err != nil {
+		return err
+	}
+	if err := refuseInsecureEWS(config); err != nil {
+		return err
+	}
+	if config.Port == 80 && config.AllowInsecureAuth && (config.Password != "" || config.AccessToken != "") {
+		fmt.Println("Warning: --allow-insecure-auth sends EWS credentials over HTTP. This is for troubleshooting only.")
 	}
 	if err := validation.ValidateProxyURL(config.ProxyURL); err != nil {
 		return fmt.Errorf("invalid proxy URL: %w", err)

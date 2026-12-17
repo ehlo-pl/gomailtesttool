@@ -29,6 +29,23 @@ type POP3Client struct {
 	tlsState *tls.ConnectionState
 }
 
+// insecureAuthNote explains the --no-starttls troubleshooting opt-in.
+const insecureAuthNote = "--no-starttls authenticates without TLS; this is for troubleshooting only"
+
+// enableSTLSForAuth turns STLS on before a login unless the session is
+// already implicit TLS or the operator passed --no-starttls. It reports
+// whether that opt-in is in use so the caller can warn.
+func enableSTLSForAuth(config *Config) (plain bool) {
+	if config.POP3S || config.StartTLS {
+		return false
+	}
+	if config.NoStartTLS {
+		return config.Password != "" || config.AccessToken != ""
+	}
+	config.StartTLS = true
+	return false
+}
+
 // NewPOP3Client creates a new POP3 client.
 func NewPOP3Client(config *Config) *POP3Client {
 	var limiter *ratelimit.Limiter

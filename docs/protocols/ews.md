@@ -411,8 +411,8 @@ gomailtest ews exportmessages --host mail.example.com --username "CORP\user" \
 | `--host` | *(required)* | Exchange server hostname or IP address |
 | `--port` | `443` | HTTPS port |
 | `--timeout` | `30` | Connection timeout in seconds |
-| `--ewspath` | `/EWS/Exchange.asmx` | EWS endpoint path |
-| `--autodiscoverpath` | `/autodiscover/autodiscover.svc` | Autodiscover endpoint path |
+| `--ewspath` | `/EWS/Exchange.asmx` | EWS endpoint path. Must start with `/` and must not contain `@`, a scheme, whitespace, or `\` |
+| `--autodiscoverpath` | `/autodiscover/autodiscover.svc` | Autodiscover endpoint path (same restrictions as `--ewspath`) |
 | `--username` | | Username: `DOMAIN\user` for NTLM, email for Basic/Bearer |
 | `--password` | | Password |
 | `--accesstoken` | | OAuth2 Bearer token |
@@ -435,7 +435,8 @@ gomailtest ews exportmessages --host mail.example.com --username "CORP\user" \
 | `--count` | action-specific: `10` (listmail, getevents), `3` (findtimeslot), `25` (exportmessages) | Maximum number of results to return |
 | `--timezone` | `UTC` | IANA timezone name for display/interpretation of Free/Busy times (freebusy) |
 | `--interval` | `30` | Merged free/busy slot interval in minutes (5-60, freebusy) |
-| `--skipverify` | `false` | Skip TLS certificate verification (self-signed certs) |
+| `--skipverify` | `false` | Skip TLS certificate verification (self-signed certs). Not applied to Autodiscover v2 against `outlook.office365.com` |
+| `--allow-insecure-auth` | `false` | Troubleshooting: send credentials over HTTP port 80 (`EWSALLOWINSECUREAUTH`) |
 | `--tlsversion` | `1.2` | Minimum TLS version: `1.2`, `1.3` |
 | `--proxy` | | HTTP/HTTPS or SOCKS5 proxy URL |
 | `--ipv4` | `false` | Force IPv4: resolve --host to an A record and connect over IPv4 |

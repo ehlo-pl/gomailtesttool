@@ -42,6 +42,15 @@ func PrepareConfig(config *Config) error {
 	if config.AutodiscoverPath == "" {
 		config.AutodiscoverPath = "/autodiscover/autodiscover.svc"
 	}
+	if err := validateEndpointPath("ewspath", config.EWSPath); err != nil {
+		return err
+	}
+	if err := validateEndpointPath("autodiscoverpath", config.AutodiscoverPath); err != nil {
+		return err
+	}
+	if err := refuseInsecureEWS(config); err != nil {
+		return err
+	}
 	if config.AuthMethod == "" || strings.EqualFold(config.AuthMethod, "auto") {
 		config.AuthMethod = resolveAuthMethod(config)
 	}
@@ -61,6 +70,28 @@ func PrepareConfig(config *Config) error {
 		return fmt.Errorf("ews: unsupported auth method %q (NTLM, Basic, Bearer)", config.AuthMethod)
 	}
 	return nil
+}
+
+// validateEndpointPath rejects a path that can rewrite the URL authority.
+// A value such as "@evil.example/EWS/Exchange.asmx" turns
+// https://mail.example.com:443 + path into a request to evil.example.
+func validateEndpointPath(field, p string) error {
+	if p == "" || !strings.HasPrefix(p, "/") || strings.Contains(p, "@") || strings.Contains(p, "://") || strings.ContainsAny(p, " \t\r\n\\") {
+		return fmt.Errorf("ews: invalid %s %q: must start with / and must not contain '@', a scheme, whitespace, or a backslash", field, p)
+	}
+	return nil
+}
+
+// refuseInsecureEWS rejects credential use on cleartext HTTP (port 80).
+// --allow-insecure-auth is the troubleshooting opt-in.
+func refuseInsecureEWS(config *Config) error {
+	if config.Port != 80 || (config.Password == "" && config.AccessToken == "") {
+		return nil
+	}
+	if config.AllowInsecureAuth {
+		return nil
+	}
+	return errors.New("ews: refusing to send credentials over HTTP (port 80); pass --allow-insecure-auth for troubleshooting")
 }
 
 // Verify checks credentials and mailbox access with a GetFolder request on

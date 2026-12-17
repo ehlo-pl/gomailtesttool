@@ -190,6 +190,20 @@ func TestAutodiscoverCall(t *testing.T) {
 	}
 }
 
+func TestAutodiscoverV2ConfigForcesCloudVerification(t *testing.T) {
+	cfg := autodiscoverV2Config(&Config{Host: "mail.contoso.com", SkipVerify: true, Port: 80}, DefaultCloudAutodiscoverHost)
+	if cfg.SkipVerify {
+		t.Fatal("SkipVerify inherited for outlook.office365.com")
+	}
+	if cfg.Host != DefaultCloudAutodiscoverHost {
+		t.Fatalf("Host = %q", cfg.Host)
+	}
+	lab := autodiscoverV2Config(&Config{SkipVerify: true}, "127.0.0.1:443")
+	if !lab.SkipVerify || lab.Host != "127.0.0.1" {
+		t.Fatalf("lab config = host %q skip %v", lab.Host, lab.SkipVerify)
+	}
+}
+
 func TestAutodiscoverV2(t *testing.T) {
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.URL.Path, "/autodiscover/autodiscover.json/v1.0/cl1@contoso.mail.onmicrosoft.com") || r.URL.Query().Get("Protocol") != "EWS" {

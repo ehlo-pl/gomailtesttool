@@ -34,6 +34,7 @@ type Config struct {
 
 	// TLS configuration
 	SkipVerify bool
+	AllowHTTP  bool // troubleshooting: allow an http:// base URL
 
 	// Email composition (sendmail)
 	To                    []string
@@ -112,6 +113,7 @@ func RegisterPersistentFlags(cmd *cobra.Command) {
 
 	// TLS
 	f.Bool("skipverify", false, "Skip TLS certificate verification (insecure) (env: JMAPSKIPVERIFY)")
+	f.Bool("allow-http", false, "Troubleshooting: allow an http:// --host and send credentials in cleartext (env: JMAPALLOWHTTP)")
 
 	// Output
 	f.Bool("verbose", false, "Enable verbose output (env: JMAPVERBOSE)")
@@ -135,6 +137,7 @@ func BindEnvs(v *viper.Viper) {
 		"accesstoken":        "JMAPACCESSTOKEN",
 		"authmethod":         "JMAPAUTHMETHOD",
 		"skipverify":         "JMAPSKIPVERIFY",
+		"allow-http":         "JMAPALLOWHTTP",
 		"to":                 "JMAPTO",
 		"cc":                 "JMAPCC",
 		"bcc":                "JMAPBCC",
@@ -213,6 +216,7 @@ func ConfigFromViper(v *viper.Viper) *Config {
 		AccessToken:           v.GetString("accesstoken"),
 		AuthMethod:            authMethod,
 		SkipVerify:            v.GetBool("skipverify"),
+		AllowHTTP:             v.GetBool("allow-http"),
 		To:                    parseStringSlice(v.GetString("to")),
 		Cc:                    parseStringSlice(v.GetString("cc")),
 		Bcc:                   parseStringSlice(v.GetString("bcc")),
@@ -253,6 +257,35 @@ func parseStringSlice(s string) []string {
 	return result
 }
 
+// jmapHostOK requires a hostname. An http:// URL is accepted only with
+// --allow-http. An https:// URL is rejected so the scheme cannot hide in --host.
+func jmapHostOK(config *Config) error {
+	if config == nil {
+		return fmt.Errorf("host is required (--host flag)")
+	}
+	host := strings.TrimSpace(config.Host)
+	if host == "" {
+		return fmt.Errorf("host is required (--host flag)")
+	}
+	low := strings.ToLower(host)
+	switch {
+	case strings.HasPrefix(low, "http://"):
+		if !config.AllowHTTP {
+			return fmt.Errorf("host must be a hostname; pass --allow-http to use a cleartext JMAP URL")
+		}
+		return nil
+	case strings.HasPrefix(low, "https://"):
+		// A full https URL is still TLS. The CLI rejects it in --host;
+		// library callers (tests, a pinned endpoint URL) may pass one.
+		return nil
+	default:
+		if err := validation.ValidateHostname(host); err != nil {
+			return fmt.Errorf("invalid host: %w", err)
+		}
+		return nil
+	}
+}
+
 // validateConfiguration validates the configuration.
 func validateConfiguration(config *Config) error {
 	if config.BodySource != "" {
@@ -277,9 +310,15 @@ func validateConfiguration(config *Config) error {
 		return fmt.Errorf("invalid action: %s (must be one of: %s)", config.Action, strings.Join(validActions, ", "))
 	}
 
-	// Validate host
-	if config.Host == "" {
-		return fmt.Errorf("host is required (--host flag)")
+	// Validate host. --host stays a hostname; a scheme belongs in the transport, not the flag.
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(config.Host)), "https://") {
+		return fmt.Errorf("host must be a hostname without a URL scheme")
+	}
+	if err := jmapHostOK(config); err != nil {
+		return err
+	}
+	if config.AllowHTTP && strings.HasPrefix(strings.ToLower(strings.TrimSpace(config.Host)), "http://") {
+		fmt.Println("Warning: --allow-http sends JMAP credentials without TLS. This is for troubleshooting only.")
 	}
 
 	// Validate port
