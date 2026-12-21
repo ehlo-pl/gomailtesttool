@@ -106,3 +106,24 @@ The result log files are still written. Runtime errors are not printed: check th
 gomailtest smtp testconnect --host smtp.example.com --port 587 -q && echo up || echo down
 gomailtest imap listmail -q --count 50 | cut -f4      # subjects only
 ```
+
+### One-line mode
+
+`--oneline` (`<PREFIX>ONELINE`, e.g. `SMTPONELINE`) is on every protocol and every action. It prints exactly one line to stdout, built from the action's result log:
+
+```
+<date> <time> <protocol> <action> SUCCESS|FAILURE [records=N] [failed=N] [column=value ...] [error=...]
+```
+
+- The names are the result log columns in lower case. Empty columns are left out, and values longer than 100 characters are cut.
+- `records` appears when the action logged more than one row, for example one per message. Only columns that are the same in all rows are then shown.
+- `failed` counts rows that report a failure although the action itself succeeded.
+- Values with spaces or special characters are in double quotes.
+- Lists, JSON output (`--output json`) and bearer tokens are not printed. Use `--quiet` for the data itself.
+- The exit code is `0` for `SUCCESS` and `1` for `FAILURE`. The result log file is still written.
+
+`--oneline` cannot be combined with `--quiet`, `--verbose` or `--loglevel debug`. msgraph `removemessages --oneline` also needs `--confirmdelete`. Missing or invalid input is reported on one line too.
+
+```bash
+gomailtest smtp testconnect --host smtp.example.com --port 587 --oneline >> checks.log
+```

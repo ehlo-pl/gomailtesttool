@@ -228,6 +228,11 @@ Acquires a token from the configured credential and prints it (text, or
 `{"bearertoken":"..."}` with `--output json`) so it can be reused as
 `--bearertoken` elsewhere.
 
+## Short output
+
+- `--quiet`, `-q` (env `GMAILQUIET`): no output; data actions print only data ([quiet mode](../actions/README.md#quiet-mode)).
+- `--oneline` (env `GMAILONELINE`): one line that summarises the action ([one-line mode](../actions/README.md#one-line-mode)). Not with `--quiet` or `--verbose`.
+
 ## Troubleshooting
 
 - **`unauthorized_client`** — the service-account Client ID is not authorized for

@@ -23,7 +23,9 @@ var (
 	mu      sync.Mutex
 	enabled bool
 	jsonOut bool
+	noData  bool
 	realOut io.Writer
+	realErr io.Writer
 )
 
 // Enable switches the process into quiet mode. It is idempotent and is never
@@ -31,11 +33,24 @@ var (
 func Enable() {
 	mu.Lock()
 	defer mu.Unlock()
-	if enabled {
+	mute()
+	enabled = true
+}
+
+// Mute silences the terminal like Enable, but Enabled stays false. It covers
+// the time before Enable, when the command checks its input: warnings are
+// dropped, while errors can still be reported on ErrorOutput.
+func Mute() {
+	mu.Lock()
+	defer mu.Unlock()
+	mute()
+}
+
+func mute() {
+	if realOut != nil {
 		return
 	}
-
-	realOut = os.Stdout
+	realOut, realErr = os.Stdout, os.Stderr
 
 	devNull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
 	if err == nil {
@@ -43,7 +58,16 @@ func Enable() {
 		os.Stderr = devNull
 	}
 	log.SetOutput(io.Discard)
-	enabled = true
+}
+
+// ErrorOutput returns the real standard error, also after Mute or Enable.
+func ErrorOutput() io.Writer {
+	mu.Lock()
+	defer mu.Unlock()
+	if realErr != nil {
+		return realErr
+	}
+	return os.Stderr
 }
 
 // Enabled reports whether quiet mode is active.
@@ -58,7 +82,27 @@ func Enabled() bool {
 func Stdout() io.Writer {
 	mu.Lock()
 	defer mu.Unlock()
+	if noData {
+		return io.Discard
+	}
 	if enabled && realOut != nil {
+		return realOut
+	}
+	return os.Stdout
+}
+
+// SuppressData also drops the data that data actions write to Row and Stdout.
+func SuppressData() {
+	mu.Lock()
+	defer mu.Unlock()
+	noData = true
+}
+
+// Terminal returns the real standard output, whatever is suppressed.
+func Terminal() io.Writer {
+	mu.Lock()
+	defer mu.Unlock()
+	if realOut != nil {
 		return realOut
 	}
 	return os.Stdout
@@ -114,5 +158,7 @@ func reset() {
 	defer mu.Unlock()
 	enabled = false
 	jsonOut = false
+	noData = false
 	realOut = nil
+	realErr = nil
 }

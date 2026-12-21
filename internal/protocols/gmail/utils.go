@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ehlo-pl/gomailtesttool/internal/common/errclass"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 	"google.golang.org/api/googleapi"
 
@@ -34,7 +36,7 @@ func logWarn(l *slog.Logger, msg string, args ...any) {
 // logError logs an error message if logger is not nil.
 func logError(l *slog.Logger, msg string, args ...any) {
 	if l != nil {
-		l.Error(msg, args...)
+		l.Error(msg, logger.CompactArgs(l, args)...)
 	}
 }
 
@@ -115,7 +117,7 @@ func enrichGmailAPIError(err error, operation string) error {
 	if strings.Contains(err.Error(), "unauthorized_client") {
 		return fmt.Errorf("authorization failed during %s: the impersonated user or requested scopes are not authorized. "+
 			"Check the Admin Console (Security ▸ API controls ▸ Domain-wide delegation) grants this client the exact scopes, "+
-			"and that --mailbox is a real Workspace user: %w", operation, err)
+			"and that --mailbox is a real Workspace user: %w", operation, errclass.Mark(errclass.Auth, err))
 	}
 
 	var gerr *googleapi.Error
@@ -138,7 +140,7 @@ func enrichGmailAPIError(err error, operation string) error {
 		return fmt.Errorf("%s: %w", msg, err)
 	case 401, 403:
 		return fmt.Errorf("access denied during %s (code %d): verify the token scopes and that domain-wide "+
-			"delegation authorizes this client for the mailbox: %w", operation, gerr.Code, err)
+			"delegation authorizes this client for the mailbox: %w", operation, gerr.Code, errclass.Mark(errclass.Access, err))
 	case 500, 502, 503, 504:
 		log.Printf("[WARN] Gmail API service error during %s (code: %d)", operation, gerr.Code)
 		return fmt.Errorf("service temporarily unavailable during %s (code %d): %w", operation, gerr.Code, err)

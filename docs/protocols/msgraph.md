@@ -401,6 +401,7 @@ gomailtest msgraph testauth --tenantid "..." --clientid "..." --secret "..." --o
 | `--count` | Number of items to retrieve | `MSGRAPHCOUNT` | 3 |
 | `--verbose` | Enable verbose output | — | false |
 | `--quiet`, `-q` | Suppress all output; data actions print only data (see [quiet mode](../actions/README.md#quiet-mode)). Not with `--verbose` | `MSGRAPHQUIET` | false |
+| `--oneline` | Print one line that summarises the action (see [one-line mode](../actions/README.md#one-line-mode)). Not with `--quiet` or `--verbose` | `MSGRAPHONELINE` | false |
 | `--loglevel` | Log level: DEBUG, INFO, WARN, ERROR | `MSGRAPHLOGLEVEL` | INFO |
 | `--logformat` | Log file format: csv, json | `MSGRAPHLOGFORMAT` | csv |
 

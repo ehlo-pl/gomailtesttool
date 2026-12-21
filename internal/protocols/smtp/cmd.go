@@ -79,7 +79,7 @@ and (for SMTPS) TLS state. Detects Exchange Online servers.`,
 			logger.LogInfo(slogger, "SMTP Connectivity Testing Tool started", "action", config.Action, "host", config.Host, "port", config.Port)
 
 			if err := testConnect(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 
@@ -128,7 +128,7 @@ protocol version, cipher suite, certificate chain, SANs, expiry, and security wa
 			logger.LogInfo(slogger, "SMTP Connectivity Testing Tool started", "action", config.Action, "host", config.Host, "port", config.Port)
 
 			if err := testStartTLS(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 
@@ -180,7 +180,7 @@ after STARTTLS; use --starttls to require it.`,
 			logger.LogInfo(slogger, "SMTP Connectivity Testing Tool started", "action", config.Action, "host", config.Host, "port", config.Port)
 
 			if err := testAuth(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 
@@ -240,7 +240,7 @@ upgrades to TLS automatically, and logs the result (including TLS details) to CS
 
 			applyDefaultBody(ctx, config, slogger)
 			if err := SendMail(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 

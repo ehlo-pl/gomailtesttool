@@ -1,11 +1,13 @@
 package logger
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"os"
 	"strings"
 
+	"github.com/ehlo-pl/gomailtesttool/internal/common/errclass"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 )
 
@@ -78,11 +80,35 @@ func LogWarn(logger *slog.Logger, msg string, args ...any) {
 	}
 }
 
-// LogError logs an error message
+// LogError logs an error message.
+//
+// When the "error" attribute has a clear cause (authentication, DNS, network,
+// TLS) the other attributes (host, port, username, ...) are left out, unless
+// debug logging is on (--verbose or --loglevel DEBUG).
 func LogError(logger *slog.Logger, msg string, args ...any) {
-	if logger != nil {
-		logger.Error(msg, args...)
+	if logger == nil {
+		return
 	}
+	logger.Error(msg, CompactArgs(logger, args)...)
+}
+
+// CompactArgs applies the clear-cause rule described on LogError and returns
+// the attributes that should actually be logged.
+func CompactArgs(logger *slog.Logger, args []any) []any {
+	if logger.Enabled(context.Background(), slog.LevelDebug) {
+		return args
+	}
+	for i := 0; i+1 < len(args); i += 2 {
+		if key, ok := args[i].(string); ok && key == "error" {
+			if err, ok := args[i+1].(error); ok {
+				if kind, _ := errclass.Classify(err); kind != errclass.Unknown {
+					return []any{"error", err}
+				}
+			}
+			break
+		}
+	}
+	return args
 }
 
 // LogVerbose is a helper for verbose logging that writes directly to stderr.

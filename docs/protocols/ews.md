@@ -443,6 +443,7 @@ gomailtest ews exportmessages --host mail.example.com --username "CORP\user" \
 | `--ipv6` | `false` | Force IPv6: resolve --host to an AAAA record and connect over IPv6 |
 | `--verbose` | `false` | Enable verbose output |
 | `--quiet`, `-q` | `false` | Suppress all output; data actions print only data (see [quiet mode](../actions/README.md#quiet-mode)). Not with `--verbose` (env `EWSQUIET`) |
+| `--oneline` | `false` | Print one line that summarises the action (see [one-line mode](../actions/README.md#one-line-mode)). Not with `--quiet` or `--verbose` (env `EWSONELINE`) |
 | `--loglevel` | `INFO` | Logging level: `DEBUG`, `INFO`, `WARN`, `ERROR` |
 | `--logformat` | `csv` | Log file format: `csv`, `json` |
 

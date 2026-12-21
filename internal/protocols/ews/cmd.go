@@ -89,7 +89,7 @@ CalendarView (recurring meetings are expanded). Defaults to the next 7 days.`,
 			logger.LogInfo(slogger, "EWS Testing Tool started", "action", config.Action, "host", config.Host, "port", config.Port)
 
 			if err := getEvents(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 
@@ -142,7 +142,7 @@ SendMeetingInvitations="SendToAllAndSaveCopy", inviting the --to attendees.`,
 			logger.LogInfo(slogger, "EWS Testing Tool started", "action", config.Action, "host", config.Host, "port", config.Port)
 
 			if err := sendInvite(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 
@@ -199,7 +199,7 @@ use --send-response=false to save locally without sending.`,
 			logger.LogInfo(slogger, "EWS Testing Tool started", "action", config.Action, "host", config.Host, "port", config.Port)
 
 			if err := respondMeeting(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 
@@ -254,7 +254,7 @@ via GetUserAvailability. Defaults to the next 24 hours in hourly slots.`,
 			logger.LogInfo(slogger, "EWS Testing Tool started", "action", config.Action, "host", config.Host, "port", config.Port)
 
 			if err := getSchedule(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 
@@ -309,7 +309,7 @@ to working hours (08:00-17:00 UTC, Monday-Friday).`,
 			logger.LogInfo(slogger, "EWS Testing Tool started", "action", config.Action, "host", config.Host, "port", config.Port)
 
 			if err := findTimeSlot(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 
@@ -369,7 +369,7 @@ in the specified --timezone (default: UTC).`,
 			logger.LogInfo(slogger, "EWS Testing Tool started", "action", config.Action, "host", config.Host, "port", config.Port)
 
 			if err := freeBusy(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 
@@ -426,7 +426,7 @@ Reports TLS version, cipher suite, and certificate details.`,
 			logger.LogInfo(slogger, "EWS Testing Tool started", "action", config.Action, "host", config.Host, "port", config.Port)
 
 			if err := testConnect(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 
@@ -476,7 +476,7 @@ Auth method is auto-detected: NTLM if username contains backslash, Bearer if acc
 			logger.LogInfo(slogger, "EWS Testing Tool started", "action", config.Action, "host", config.Host)
 
 			if err := testAuth(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 
@@ -525,7 +525,7 @@ total item count, unread count, and folder ID.`,
 			logger.LogInfo(slogger, "EWS Testing Tool started", "action", config.Action, "host", config.Host)
 
 			if err := getFolder(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 
@@ -838,7 +838,7 @@ Useful for diagnosing Exchange client configuration issues.`,
 			logger.LogInfo(slogger, "EWS Testing Tool started", "action", config.Action, "host", config.Host)
 
 			if err := autodiscover(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 

@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"log"
 	"log/slog"
+	"net/http"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/ehlo-pl/gomailtesttool/internal/common/errclass"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/retry"
 	"github.com/microsoftgraph/msgraph-sdk-go/models"
@@ -27,7 +29,7 @@ func logDebug(l *slog.Logger, msg string, args ...any) {
 // logError logs an error message if logger is not nil
 func logError(l *slog.Logger, msg string, args ...any) {
 	if l != nil {
-		l.Error(msg, args...)
+		l.Error(msg, logger.CompactArgs(l, args)...)
 	}
 }
 
@@ -159,6 +161,13 @@ func enrichGraphAPIError(err error, csvLogger logger.Logger, operation string) e
 	if !errors.As(err, &odataErr) {
 		// Not an OData error, return as-is
 		return err
+	}
+
+	switch odataErr.ResponseStatusCode {
+	case http.StatusUnauthorized:
+		err = errclass.Mark(errclass.Auth, err)
+	case http.StatusForbidden:
+		err = errclass.Mark(errclass.Access, err)
 	}
 
 	// Extract error details if available
