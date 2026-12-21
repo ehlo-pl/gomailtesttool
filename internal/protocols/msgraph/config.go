@@ -9,6 +9,7 @@ import (
 
 	"github.com/ehlo-pl/gomailtesttool/internal/common/email"
 	mimebuilder "github.com/ehlo-pl/gomailtesttool/internal/common/mime"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/oneline"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 	tmpl "github.com/ehlo-pl/gomailtesttool/internal/common/template"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/validation"
@@ -94,6 +95,7 @@ type Config struct {
 	// Runtime configuration
 	VerboseMode  bool   // Enable verbose diagnostic output (maps to DEBUG log level)
 	Quiet        bool   // Suppress all terminal output; data actions print only data
+	Oneline      bool   // Print one summary line instead of the normal output
 	LogLevel     string // Logging level: DEBUG, INFO, WARN, ERROR (default: INFO)
 	OutputFormat string // Output format: text, json (default: text)
 	LogFormat    string // Log file format: csv, json (default: csv)
@@ -188,6 +190,7 @@ func RegisterPersistentFlags(cmd *cobra.Command) {
 	// Output
 	f.Bool("verbose", false, "Enable verbose output (env: -)")
 	f.BoolP("quiet", "q", false, "Suppress all output; only the exit code reports the result (data actions print only essential data). Cannot be combined with --verbose (env: MSGRAPHQUIET)")
+	f.Bool("oneline", false, "Print only one line that summarises the action. Cannot be combined with --quiet or --verbose (env: MSGRAPHONELINE)")
 	f.String("loglevel", "INFO", "Logging level: DEBUG, INFO, WARN, ERROR (env: MSGRAPHLOGLEVEL)")
 	f.String("output", "text", "Output format: text, json (env: MSGRAPHOUTPUT)")
 	f.String("logformat", "csv", "Log file format: csv, json (env: MSGRAPHLOGFORMAT)")
@@ -198,6 +201,7 @@ func RegisterPersistentFlags(cmd *cobra.Command) {
 func BindEnvs(v *viper.Viper) {
 	bindings := map[string]string{
 		"quiet":              "MSGRAPHQUIET",
+		"oneline":            "MSGRAPHONELINE",
 		"tenantid":           "MSGRAPHTENANTID",
 		"clientid":           "MSGRAPHCLIENTID",
 		"secret":             "MSGRAPHSECRET",
@@ -365,6 +369,7 @@ func ConfigFromViper(v *viper.Viper) *Config {
 		RetryDelay:            time.Duration(retryDelayMs) * time.Millisecond,
 		VerboseMode:           v.GetBool("verbose"),
 		Quiet:                 v.GetBool("quiet"),
+		Oneline:               v.GetBool("oneline"),
 		LogLevel:              logLevel,
 		OutputFormat:          outputFormat,
 		LogFormat:             logFormat,
@@ -822,15 +827,21 @@ const (
 	ViewFree   = "free"
 )
 
-// applyQuiet validates the --quiet option against options that increase
-// output and, when it is set, switches the process into quiet mode. It must be
+// applyQuiet validates the --quiet and --oneline options against options that
+// conflict with them and switches the process into the chosen mode. It must be
 // called after validation and before any output is produced.
 func applyQuiet(config *Config) error {
+	if err := oneline.CheckConflicts(config.Oneline, config.Quiet, config.VerboseMode, config.LogLevel); err != nil {
+		return fmt.Errorf("validation failed: %w", err)
+	}
 	if err := quiet.CheckConflicts(config.Quiet, config.VerboseMode, config.LogLevel); err != nil {
 		return fmt.Errorf("validation failed: %w", err)
 	}
-	if config.Quiet && config.Action == ActionRemoveMessages && !config.ConfirmDelete {
-		return fmt.Errorf("validation failed: --quiet with removemessages requires --confirmdelete (interactive confirmation cannot be shown)")
+	if (config.Quiet || config.Oneline) && config.Action == ActionRemoveMessages && !config.ConfirmDelete {
+		return fmt.Errorf("validation failed: --quiet or --oneline with removemessages requires --confirmdelete (interactive confirmation cannot be shown)")
+	}
+	if config.Oneline {
+		oneline.Enable()
 	}
 	if config.Quiet {
 		quiet.Enable()

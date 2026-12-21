@@ -191,6 +191,7 @@ gomailtest jmap exportmessages --host jmap.fastmail.com \
 | `--count` | Maximum number of results to return (listmail, exportmessages) | `JMAPCOUNT` | action-specific: `3` (listmail), `25` (exportmessages) |
 | `--verbose` | Enable verbose output | `JMAPVERBOSE` | false |
 | `--quiet`, `-q` | Suppress all output; data actions print only data (see [quiet mode](../actions/README.md#quiet-mode)). Not with `--verbose` | `JMAPQUIET` | false |
+| `--oneline` | Print one line that summarises the action (see [one-line mode](../actions/README.md#one-line-mode)). Not with `--quiet` or `--verbose` | `JMAPONELINE` | false |
 | `--loglevel` | Log level: debug, info, warn, error | `JMAPLOGLEVEL` | info |
 | `--logformat` | Log file format: csv, json | `JMAPLOGFORMAT` | csv |
 

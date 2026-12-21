@@ -95,3 +95,29 @@ func TestRowSuppressedInJSONMode(t *testing.T) {
 		t.Errorf("output = %q", got)
 	}
 }
+
+func TestMuteKeepsErrorOutput(t *testing.T) {
+	stdout, stderr, logOut := os.Stdout, os.Stderr, log.Writer()
+	t.Cleanup(func() {
+		os.Stdout, os.Stderr = stdout, stderr
+		log.SetOutput(logOut)
+		reset()
+	})
+	reset()
+
+	Mute()
+	if Enabled() {
+		t.Error("Mute must not enable quiet mode")
+	}
+	if os.Stdout == stdout || os.Stderr == stderr {
+		t.Error("Mute did not silence the terminal")
+	}
+	if ErrorOutput() != stderr {
+		t.Error("ErrorOutput is not the real stderr")
+	}
+
+	Enable()
+	if !Enabled() || Stdout() != stdout {
+		t.Error("Enable after Mute lost the real stdout")
+	}
+}

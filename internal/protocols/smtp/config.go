@@ -8,6 +8,7 @@ import (
 	"github.com/ehlo-pl/gomailtesttool/internal/common/email"
 	mimebuilder "github.com/ehlo-pl/gomailtesttool/internal/common/mime"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/network"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/oneline"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/template"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/validation"
@@ -80,6 +81,7 @@ type Config struct {
 	// Runtime configuration
 	VerboseMode  bool
 	Quiet        bool // Suppress all terminal output; data actions print only data
+	Oneline      bool // Print one summary line instead of the normal output
 	LogLevel     string
 	OutputFormat string
 	LogFormat    string  // Log file format: csv, json
@@ -155,6 +157,7 @@ func RegisterPersistentFlags(cmd *cobra.Command) {
 	// Output
 	f.Bool("verbose", false, "Enable verbose output (env: SMTPVERBOSE)")
 	f.BoolP("quiet", "q", false, "Suppress all output; only the exit code reports the result (data actions print only essential data). Cannot be combined with --verbose (env: SMTPQUIET)")
+	f.Bool("oneline", false, "Print only one line that summarises the action. Cannot be combined with --quiet or --verbose (env: SMTPONELINE)")
 	f.String("loglevel", "INFO", "Logging level: DEBUG, INFO, WARN, ERROR (env: SMTPLOGLEVEL)")
 	f.String("output", "text", "Output format: text, json (env: SMTPOUTPUT)")
 	f.String("logformat", "csv", "Log file format: csv, json (env: SMTPLOGFORMAT)")
@@ -165,6 +168,7 @@ func RegisterPersistentFlags(cmd *cobra.Command) {
 func BindEnvs(v *viper.Viper) {
 	bindings := map[string]string{
 		"quiet":             "SMTPQUIET",
+		"oneline":           "SMTPONELINE",
 		"host":              "SMTPHOST",
 		"port":              "SMTPPORT",
 		"timeout":           "SMTPTIMEOUT",
@@ -330,6 +334,7 @@ func ConfigFromViper(v *viper.Viper) *Config {
 		RetryDelay:        time.Duration(retryDelayMs) * time.Millisecond,
 		VerboseMode:       v.GetBool("verbose"),
 		Quiet:             v.GetBool("quiet"),
+		Oneline:           v.GetBool("oneline"),
 		LogLevel:          logLevel,
 		OutputFormat:      outputFormat,
 		LogFormat:         logFormat,
@@ -582,12 +587,18 @@ func validateConfiguration(config *Config) error {
 	return nil
 }
 
-// applyQuiet validates the --quiet option against options that increase
-// output and, when it is set, switches the process into quiet mode. It must be
+// applyQuiet validates the --quiet and --oneline options against options that
+// conflict with them and switches the process into the chosen mode. It must be
 // called after validation and before any output is produced.
 func applyQuiet(config *Config) error {
+	if err := oneline.CheckConflicts(config.Oneline, config.Quiet, config.VerboseMode, config.LogLevel); err != nil {
+		return fmt.Errorf("validation failed: %w", err)
+	}
 	if err := quiet.CheckConflicts(config.Quiet, config.VerboseMode, config.LogLevel); err != nil {
 		return fmt.Errorf("validation failed: %w", err)
+	}
+	if config.Oneline {
+		oneline.Enable()
 	}
 	if config.Quiet {
 		quiet.Enable()

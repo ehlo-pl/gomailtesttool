@@ -3,6 +3,8 @@ package main
 import (
 	"github.com/spf13/cobra"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/bootstrap"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/oneline"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/version"
 	"github.com/ehlo-pl/gomailtesttool/internal/devtools"
 	"github.com/ehlo-pl/gomailtesttool/internal/serve"
@@ -19,7 +21,16 @@ Gmail / Google Workspace. Protocol-subset builds may include only a selection
 of these protocols (see BUILD.md for details).
 
 Run 'gomailtest <protocol> --help' for protocol-specific usage.`,
+	// main reports the error itself; see reportError.
+	SilenceErrors: true,
+	SilenceUsage:  true,
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		// Before the command runs: validation may already print warnings.
+		if modeConfigured(cmd, "oneline") {
+			oneline.Enable()
+		} else if modeConfigured(cmd, "quiet") {
+			quiet.Mute() // the command enables quiet mode once its input is valid
+		}
 		ctx, cancel := bootstrap.SetupSignalContext()
 		cmd.SetContext(ctx)
 		_ = cancel // context lifetime tied to cmd context
@@ -37,7 +48,8 @@ func init() {
 	// to support protocol-subset builds. See BUILD.md for details.
 }
 
-// Execute runs the root command and returns any error.
-func Execute() error {
-	return rootCmd.Execute()
+// Execute runs the root command. It returns the command that ran, or that the
+// arguments were resolved to, and any error.
+func Execute() (*cobra.Command, error) {
+	return rootCmd.ExecuteC()
 }

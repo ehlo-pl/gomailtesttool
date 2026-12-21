@@ -81,7 +81,7 @@ the JMAP session object from the well-known discovery URL (/.well-known/jmap).`,
 			logger.LogInfo(slogger, "JMAP Testing Tool started", "action", config.Action, "host", config.Host, "port", config.Port)
 
 			if err := testConnect(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 
@@ -130,7 +130,7 @@ Supports Bearer token (--accesstoken) and Basic auth (--username + --password).`
 			logger.LogInfo(slogger, "JMAP Testing Tool started", "action", config.Action, "host", config.Host, "port", config.Port)
 
 			if err := testAuth(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 

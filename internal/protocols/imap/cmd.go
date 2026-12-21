@@ -80,7 +80,7 @@ and (for IMAPS/STARTTLS) TLS state.`,
 			logger.LogInfo(slogger, "IMAP Connectivity Testing Tool started", "action", config.Action, "host", config.Host, "port", config.Port)
 
 			if err := testConnect(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 
@@ -130,7 +130,7 @@ Use --starttls or --imaps to establish TLS before authenticating.`,
 			logger.LogInfo(slogger, "IMAP Connectivity Testing Tool started", "action", config.Action, "host", config.Host, "port", config.Port)
 
 			if err := testAuth(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 
@@ -180,7 +180,7 @@ raw RFC822 message as a .eml file.`,
 			logger.LogInfo(slogger, "IMAP Connectivity Testing Tool started", "action", config.Action, "host", config.Host, "port", config.Port)
 
 			if err := exportMessages(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 
@@ -275,7 +275,7 @@ tests the implicit-TLS handshake instead.`,
 			logger.LogInfo(slogger, "IMAP Connectivity Testing Tool started", "action", config.Action, "host", config.Host, "port", config.Port)
 
 			if err := testStartTLS(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 
@@ -324,7 +324,7 @@ information (Subject, From, Date, UID) for the newest messages.`,
 			logger.LogInfo(slogger, "IMAP Connectivity Testing Tool started", "action", config.Action, "host", config.Host, "port", config.Port)
 
 			if err := listMail(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 
@@ -376,7 +376,7 @@ Shows folder name, attributes, message count, and unseen count for each folder.`
 			logger.LogInfo(slogger, "IMAP Connectivity Testing Tool started", "action", config.Action, "host", config.Host, "port", config.Port)
 
 			if err := listFolders(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 

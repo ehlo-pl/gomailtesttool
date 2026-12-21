@@ -1,6 +1,10 @@
 package logger
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/ehlo-pl/gomailtesttool/internal/common/oneline"
+)
 
 // Logger defines the common interface for all log formats (CSV, JSON, etc.).
 // This allows tools to switch between formats without changing their logging code.
@@ -53,7 +57,20 @@ func ParseLogFormat(format string) (LogFormat, error) {
 //   - action: The action being logged (e.g., "sendmail", "testauth")
 //
 // Returns a Logger interface that can be used for structured logging.
+//
+// In --oneline mode the logger also collects the rows for the summary line.
 func NewLogger(format LogFormat, toolName, action string) (Logger, error) {
+	l, err := newFileLogger(format, toolName, action)
+	if err != nil {
+		return nil, err
+	}
+	if oneline.Enabled() {
+		return &summaryLogger{Logger: l}, nil
+	}
+	return l, nil
+}
+
+func newFileLogger(format LogFormat, toolName, action string) (Logger, error) {
 	switch format {
 	case LogFormatCSV:
 		return NewCSVLogger(toolName, action)

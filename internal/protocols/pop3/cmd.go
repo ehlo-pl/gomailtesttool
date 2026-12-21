@@ -80,7 +80,7 @@ and (for POP3S) TLS state.`,
 			logger.LogInfo(slogger, "POP3 Connectivity Testing Tool started", "action", config.Action, "host", config.Host, "port", config.Port)
 
 			if err := testConnect(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 
@@ -130,7 +130,7 @@ tests the implicit-TLS handshake instead.`,
 			logger.LogInfo(slogger, "POP3 Connectivity Testing Tool started", "action", config.Action, "host", config.Host, "port", config.Port)
 
 			if err := testStartTLS(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 
@@ -180,7 +180,7 @@ Automatically upgrades to TLS via STLS when --starttls is set.`,
 			logger.LogInfo(slogger, "POP3 Connectivity Testing Tool started", "action", config.Action, "host", config.Host, "port", config.Port)
 
 			if err := testAuth(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 
@@ -229,7 +229,7 @@ Shows message count, total size, and per-message size and UIDL (if supported).`,
 			logger.LogInfo(slogger, "POP3 Connectivity Testing Tool started", "action", config.Action, "host", config.Host, "port", config.Port)
 
 			if err := listMail(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 
@@ -283,7 +283,7 @@ full message (via RETR) as a .eml file.`,
 			logger.LogInfo(slogger, "POP3 Connectivity Testing Tool started", "action", config.Action, "host", config.Host, "port", config.Port)
 
 			if err := exportMessages(ctx, config, csvLogger, slogger); err != nil {
-				logger.LogError(slogger, "Action failed", "error", err)
+				logger.LogDebug(slogger, "Action failed", "error", err)
 				return err
 			}
 

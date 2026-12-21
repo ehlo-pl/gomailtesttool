@@ -39,3 +39,21 @@ func TestApplyQuietDisabledIsNoop(t *testing.T) {
 		t.Errorf("applyQuiet without --quiet returned %v", err)
 	}
 }
+
+func TestOneline(t *testing.T) {
+	t.Setenv("SMTPONELINE", "true")
+	v := viper.New()
+	BindEnvs(v)
+	if cfg := ConfigFromViper(v); !cfg.Oneline {
+		t.Error("SMTPONELINE=true did not set Config.Oneline")
+	}
+	for _, cfg := range []Config{
+		{Oneline: true, Quiet: true},
+		{Oneline: true, VerboseMode: true},
+		{Oneline: true, LogLevel: "DEBUG"},
+	} {
+		if err := applyQuiet(&cfg); err == nil {
+			t.Errorf("no error for quiet=%v verbose=%v loglevel=%q", cfg.Quiet, cfg.VerboseMode, cfg.LogLevel)
+		}
+	}
+}
