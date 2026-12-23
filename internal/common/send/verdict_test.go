@@ -22,7 +22,7 @@ func TestVerdictOf(t *testing.T) {
 	}{
 		{"attached", WithVerdict(errors.New("x"), Verdict{Permanent, 0}), Verdict{Permanent, 0}},
 		{"400", status(400, ""), Verdict{Permanent, 0}},
-		{"401", status(401, ""), Verdict{Setup, 0}},
+		{"401", status(401, ""), Verdict{Refused, 0}},
 		{"413", status(413, ""), Verdict{Permanent, 0}},
 		{"429", status(429, "17"), Verdict{Overloaded, 17 * time.Second}},
 		{"500", status(500, ""), Verdict{Temporary, 0}},
@@ -40,5 +40,12 @@ func TestVerdictOf(t *testing.T) {
 	}
 	if d := ParseRetryAfter(time.Now().Add(time.Minute).UTC().Format(http.TimeFormat)); d < 50*time.Second || d > time.Minute {
 		t.Errorf("Retry-After date: %v", d)
+	}
+}
+
+func TestVerdictOf_UnreachableProxy(t *testing.T) {
+	err := &net.OpError{Op: "proxyconnect", Net: "tcp", Err: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("no route")}}
+	if d := VerdictOf(err).Disposition; d != Unreachable {
+		t.Errorf("disposition %v, want Unreachable", d)
 	}
 }

@@ -36,7 +36,8 @@ func TestSendOrQueue(t *testing.T) {
 		{"overloaded", fail(send.Overloaded), true, true},
 		{"unreachable", fail(send.Unreachable), true, true},
 		{"permanent", fail(send.Permanent), false, false},
-		{"login", fail(send.Setup), false, false},
+		{"certificate", fail(send.Setup), false, false},
+		{"login", fail(send.Refused), false, false},
 		{"unknown outcome", fail(send.Temporary), false, false},
 	}
 	for _, tt := range tests {

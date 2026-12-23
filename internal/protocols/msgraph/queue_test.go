@@ -120,8 +120,8 @@ func TestQueueSender_Verdicts(t *testing.T) {
 		want   send.Disposition
 	}{
 		{400, "ErrorInvalidRecipients", send.Permanent},
-		{401, "InvalidAuthenticationToken", send.Setup},
-		{403, "ErrorAccessDenied", send.Setup},
+		{401, "InvalidAuthenticationToken", send.Refused},
+		{403, "ErrorAccessDenied", send.Refused},
 		{403, "ErrorSendAsDenied", send.Permanent},
 		{500, "InternalServerError", send.Temporary},
 	}
@@ -163,10 +163,33 @@ func TestValidate_QueueNeedsNoCredentials(t *testing.T) {
 	}
 }
 
-// With --queue=auto, throttling must come back at once instead of after the
+// On the command line nothing may be there to deliver a queued message, so the
+// retries of the SDK come first.
+func TestDirectSend_RetriesOnCommandLine(t *testing.T) {
+	requests := 0
+	client := newFakeGraph(t, func(w http.ResponseWriter, _ *http.Request) {
+		if requests++; requests == 1 {
+			w.Header().Set("Retry-After", "1")
+			writeGraphError(w, 429, "TooManyRequests")
+			return
+		}
+		w.WriteHeader(http.StatusAccepted)
+	})
+	cfg := NewConfig()
+	cfg.Mailbox, cfg.To = "a@example.com", stringSlice{"b@example.com"}
+	var err error
+	if cfg.Prepared, err = BuildQueued(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := SendEmail(t.Context(), client, cfg.Mailbox, cfg.To, nil, nil, "", "", "", nil, cfg, nil); err != nil || requests != 2 {
+		t.Errorf("%v after %d requests", err, requests)
+	}
+}
+
+// In serve, throttling must come back at once instead of after the
 // waits built into the SDK.
 func TestDirectSend_Verdicts(t *testing.T) {
-	for status, want := range map[int]send.Disposition{429: send.Overloaded, 503: send.Overloaded, 403: send.Setup, 400: send.Permanent} {
+	for status, want := range map[int]send.Disposition{429: send.Overloaded, 503: send.Overloaded, 403: send.Refused, 400: send.Permanent} {
 		requests := 0
 		client := newFakeGraph(t, func(w http.ResponseWriter, _ *http.Request) {
 			requests++
@@ -179,6 +202,7 @@ func TestDirectSend_Verdicts(t *testing.T) {
 		if cfg.Prepared, err = BuildQueued(cfg); err != nil {
 			t.Fatal(err)
 		}
+		cfg.QueueTakesOver = true
 		err = SendEmail(t.Context(), client, cfg.Mailbox, cfg.To, nil, nil, "", "", "", nil, cfg, nil)
 		if err == nil || send.VerdictOf(err).Disposition != want || requests != 1 {
 			t.Errorf("%d: %+v (%v) after %d requests, want %v", status, send.VerdictOf(err), err, requests, want)

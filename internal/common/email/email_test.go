@@ -172,3 +172,11 @@ func TestParseHeaders(t *testing.T) {
 		})
 	}
 }
+
+func TestParseHeaders_InvalidNames(t *testing.T) {
+	for _, entry := range []string{"X-A\r\nBcc: v@example.com", "X-A\nBcc: v@example.com", "X A: v", "X-\u0142: v"} {
+		if got, err := ParseHeaders([]string{entry}); err == nil {
+			t.Errorf("%q was accepted as %+v", entry, got)
+		}
+	}
+}

@@ -89,7 +89,7 @@ func TestQueueSender_HTTPStatus(t *testing.T) {
 		body   string
 		want   send.Verdict
 	}{
-		{"login refused", 401, "", send.Verdict{Disposition: send.Setup}},
+		{"login refused", 401, "", send.Verdict{Disposition: send.Refused}},
 		{"throttled", 500, busy, send.Verdict{Disposition: send.Overloaded, RetryAfter: 12 * time.Second}},
 		{"other fault", 500, soapOK(`<s:Fault><faultstring>oops</faultstring></s:Fault>`), send.Verdict{}},
 		{"gateway", 502, "<html>", send.Verdict{}},
@@ -135,7 +135,7 @@ func TestDirectSend_Verdicts(t *testing.T) {
 			t.Errorf("%s: %+v (%v), want %v", code, send.VerdictOf(err), err, want)
 		}
 	}
-	for status, want := range map[int]send.Disposition{401: send.Setup, 503: send.Overloaded, 502: send.Temporary} {
+	for status, want := range map[int]send.Disposition{401: send.Refused, 503: send.Overloaded, 502: send.Temporary} {
 		f := newFakeEWS(t)
 		f.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) })
 		if err := sendMail(t.Context(), queueConfig(f), nil, nil); err == nil || send.VerdictOf(err).Disposition != want {

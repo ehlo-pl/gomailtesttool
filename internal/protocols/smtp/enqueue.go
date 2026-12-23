@@ -121,13 +121,19 @@ func sendOrQueue(ctx context.Context, config *Config, csvLogger logger.Logger, s
 	}
 	return queue.SendOrQueue(ctx, config.Queue, func() (*queue.Message, error) { return BuildQueued(config, slogLogger) }, csvLogger, slogLogger,
 		func(m *queue.Message, csv logger.Logger) error {
-			cfg := *config
-			cfg.Prepared = m
-			if config.RawMessage != nil && config.RawMessageID == "" && config.MessageID == "" && config.MessageIDSuffix == "" {
-				// An .eml template without a Message-ID is sent as it is. Only the
-				// copy for the queue gets one.
-				cfg.Prepared = nil
-			}
-			return SendMail(ctx, &cfg, csv, slogLogger)
+			return SendMail(ctx, directConfig(config, m), csv, slogLogger)
 		})
+}
+
+// directConfig returns the settings for sending m, the copy of the message for
+// the queue, directly.
+func directConfig(config *Config, m *queue.Message) *Config {
+	cfg := *config
+	cfg.Prepared = m
+	if config.RawMessage != nil && config.RawMessageID == "" && config.MessageID == "" && config.MessageIDSuffix == "" {
+		// An .eml template without a Message-ID is sent as it is. Only the copy
+		// for the queue gets one.
+		cfg.Prepared = nil
+	}
+	return &cfg
 }

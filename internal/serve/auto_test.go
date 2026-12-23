@@ -72,7 +72,7 @@ func TestAuto_Outcomes(t *testing.T) {
 		"deferred":        {failure(send.Deferred), 202, "queued"},
 		"unreachable":     {failure(send.Unreachable), 202, "queued"},
 		"refused":         {failure(send.Permanent), 500, "error"},
-		"login":           {failure(send.Setup), 500, "error"},
+		"login":           {failure(send.Refused), 500, "error"},
 		"unknown outcome": {failure(send.Temporary), 500, "error"},
 	} {
 		for _, key := range []string{"", "key"} {

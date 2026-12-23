@@ -178,7 +178,7 @@ func TestSessionSender_SetupFailures(t *testing.T) {
 		cfg.Username, cfg.Password, cfg.NoStartTLS = "u", "p", true
 		_, err := newSession(t, cfg).Send(t.Context(), testMessage)
 		var reply *textproto.Error
-		if !errors.As(err, &reply) || reply.Code != 535 || ClassifySendError(err).Disposition != send.Setup {
+		if !errors.As(err, &reply) || reply.Code != 535 || ClassifySendError(err).Disposition != send.Refused {
 			t.Fatalf("err = %v, want 535 as a setup failure", err)
 		}
 	})
@@ -234,6 +234,7 @@ func TestRoute(t *testing.T) {
 		{Config{Host: "mail.test", Port: 587, SMTPS: true, PortExplicit: true}, "mail.test:587"},
 		{Config{Host: "mail.test", Port: 25, ConnectAddress: "10.0.0.1"}, "mail.test:25@10.0.0.1"},
 		{Config{Host: "example.test", Port: 25, UseMX: true}, "mx:example.test:25"},
+		{Config{Host: "mail.test", Port: 587, Username: "Alice@Test"}, "alice@test@mail.test:587"},
 	}
 	for _, tt := range tests {
 		if got := Route(&tt.cfg); got != tt.want {

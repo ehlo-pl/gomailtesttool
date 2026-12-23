@@ -39,7 +39,7 @@ func TestEnqueueMail_KeepsAttachmentAndCredentialsOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = store.Close() }()
-	m, err := store.Claim(t.Context(), "mail.test:25", time.Minute)
+	m, err := store.Claim(t.Context(), "user@mail.test:25", time.Minute)
 	if err != nil || m == nil || len(m.To) != 2 || !strings.Contains(string(m.Raw), "note.txt") {
 		t.Fatalf("message %+v, err %v", m, err)
 	}
@@ -79,9 +79,12 @@ func TestSendMail_Verdicts(t *testing.T) {
 		{"refused after the content", ".", "451 4.3.0 later", send.Overloaded},
 		{"closing", "EHLO", "421 too busy", send.Overloaded},
 		{"unknown user", "RCPT", "550 no", send.Permanent},
-		{"login refused", "AUTH", "535 5.7.8 no", send.Setup},
+		{"login refused", "AUTH", "535 5.7.8 no", send.Refused},
 		{"login not possible now", "AUTH", "454 4.7.0 later", send.Overloaded},
 		{"lost before the content", "EHLO", "close", send.Unreachable},
+		{"lost at the sender", "MAIL", "close", send.Unreachable},
+		{"lost at the recipient", "RCPT", "close", send.Unreachable},
+		{"lost before the 354 reply", "DATA", "close", send.Unreachable},
 		{"lost after the content", ".", "close", send.Temporary},
 	}
 	for _, tt := range tests {

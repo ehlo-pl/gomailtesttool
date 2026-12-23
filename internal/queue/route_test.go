@@ -284,3 +284,72 @@ func TestWorkerActivity(t *testing.T) {
 		t.Fatalf("activity after the stop: %v %v", seen, err)
 	}
 }
+
+func TestWrongPasswordIsTriedOnce(t *testing.T) {
+	t.Parallel()
+	s := newStore(t)
+	for range 20 {
+		add(t, s, testRoute, "x")
+	}
+	f := &fakeSender{send: func(context.Context, int) error {
+		time.Sleep(50 * time.Millisecond) // let the other workers catch up
+		return send.WithVerdict(errors.New("535 no"), send.Verdict{Disposition: send.Refused})
+	}}
+	start(t, s, f, func(o *PoolOptions) { verdicts(o); o.Workers = 8 })
+	waitFor(t, "pause", func() bool { p, _ := s.RoutePause(t.Context(), testRoute); return p != nil })
+	time.Sleep(600 * time.Millisecond) // several polls
+	if n, _ := f.counts(); n != 1 {
+		t.Errorf("%d logins with a wrong password, want 1", n)
+	}
+	if p, _ := s.RoutePause(t.Context(), testRoute); time.Until(p.Until) < 14*time.Minute {
+		t.Errorf("next login in %v, which could lock the account", time.Until(p.Until))
+	}
+}
+
+func TestWorkersSendInParallelAfterLogin(t *testing.T) {
+	t.Parallel()
+	s := newStore(t)
+	const workers = 4
+	for range 40 {
+		add(t, s, testRoute, "x")
+	}
+	var active, most atomic.Int32
+	f := &fakeSender{send: func(context.Context, int) error {
+		n := active.Add(1)
+		for m := most.Load(); n > m && !most.CompareAndSwap(m, n); m = most.Load() {
+		}
+		time.Sleep(20 * time.Millisecond)
+		active.Add(-1)
+		return nil
+	}}
+	start(t, s, f, func(o *PoolOptions) { o.Workers = workers; o.OnEvent = nil })
+	waitFor(t, "delivery", func() bool { _, n := f.counts(); return n == 40 })
+	if most.Load() != workers {
+		t.Errorf("at most %d parallel sends, want %d", most.Load(), workers)
+	}
+}
+
+func TestShutdownDuringTrialKeepsPause(t *testing.T) {
+	t.Parallel()
+	s := newStore(t)
+	id := add(t, s, testRoute, "x")
+	if _, err := s.PauseRoute(t.Context(), testRoute, nil, send.Verdict{Disposition: send.Unreachable}, "down"); err != nil {
+		t.Fatal(err)
+	}
+	begun := make(chan struct{})
+	f := &fakeSender{send: func(ctx context.Context, _ int) error {
+		close(begun)
+		<-ctx.Done() // until the grace period is over
+		return ctx.Err()
+	}}
+	_, _, stop := start(t, s, f, verdicts)
+	<-begun
+	stop()
+	var ms int64
+	if err := s.db.QueryRow(`SELECT pause_ms FROM paused_routes WHERE route = ?`, testRoute).Scan(&ms); err != nil || ms != 1000 {
+		t.Errorf("pause is %d ms, %v, want still 1000", ms, err)
+	}
+	if m := get(t, s, id); m.State != StateQueued || m.Attempts != 0 {
+		t.Errorf("message %+v", m)
+	}
+}

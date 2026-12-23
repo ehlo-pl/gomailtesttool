@@ -117,7 +117,7 @@ func TestQueueSender_Verdicts(t *testing.T) {
 		{"rate limit", func(f *fakeJMAP, _ *Config) { f.submit = refused("rateLimit") }, send.Overloaded},
 		{"method error", func(f *fakeJMAP, _ *Config) { f.submit = `["error",{"type":"serverUnavailable"},"c1"]` }, send.Overloaded},
 		{"server trouble", func(f *fakeJMAP, _ *Config) { f.submit = `["error",{"type":"serverFail"},"c1"]` }, send.Temporary},
-		{"login refused", func(f *fakeJMAP, _ *Config) { f.status = 401 }, send.Setup},
+		{"login refused", func(f *fakeJMAP, _ *Config) { f.status = 401 }, send.Refused},
 		{"no identity for sender", func(_ *fakeJMAP, c *Config) { c.From = "stranger@example.net" }, send.Permanent},
 	}
 	for _, tt := range tests {
@@ -142,7 +142,7 @@ func TestDirectSend_Verdicts(t *testing.T) {
 	}{
 		{"rate limit", func(f *fakeJMAP) { f.submit = `["error",{"type":"rateLimit"},"c1"]` }, send.Overloaded},
 		{"unavailable", func(f *fakeJMAP) { f.status = 503 }, send.Overloaded},
-		{"login refused", func(f *fakeJMAP) { f.status = 401 }, send.Setup},
+		{"login refused", func(f *fakeJMAP) { f.status = 401 }, send.Refused},
 		{"recipient refused", func(f *fakeJMAP) {
 			f.submit = `["Email/set",{"created":{"draft":{"id":"e"}}},"c1"],["EmailSubmission/set",{"notCreated":{"submission1":{"type":"invalidRecipients"}}},"c2"]`
 		}, send.Permanent},
