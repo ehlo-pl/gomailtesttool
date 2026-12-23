@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/network"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/oneline"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
@@ -335,6 +336,10 @@ func validateConfiguration(config *Config) error {
 	// Validate port
 	if err := validation.ValidatePort(config.Port); err != nil {
 		return fmt.Errorf("invalid port: %w", err)
+	}
+
+	if err := logger.ValidateLogFormat(config.LogFormat); err != nil {
+		return err
 	}
 
 	// Validate proxy URL (if provided)

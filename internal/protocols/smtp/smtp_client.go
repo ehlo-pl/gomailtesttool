@@ -2,8 +2,10 @@ package smtp
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"net"
 	"net/smtp"
@@ -119,12 +121,7 @@ func (c *SMTPClient) Connect(ctx context.Context) error {
 	}
 	addr := net.JoinHostPort(connectHost, fmt.Sprintf("%d", c.port))
 
-	// Use context-aware dialer
-	dialer := &net.Dialer{
-		Timeout: c.config.Timeout,
-	}
-
-	conn, err := dialer.DialContext(ctx, "tcp", addr)
+	conn, err := network.Dial(ctx, addr, c.config.ProxyURL, c.config.Timeout)
 	if err != nil {
 		return fmt.Errorf("failed to connect: %w", err)
 	}
@@ -349,7 +346,7 @@ func (c *SMTPClient) Auth(username, password, accessToken string, mechanisms []s
 		// connection thinking it's unencrypted
 		auth = &plainAuth{username, password}
 	case "LOGIN":
-		auth = &loginAuth{username, password}
+		auth = &loginAuth{username: username, password: password}
 	case "CRAM-MD5":
 		auth = smtp.CRAMMD5Auth(username, password)
 	case "XOAUTH2":
@@ -394,7 +391,7 @@ func (c *SMTPClient) Auth(username, password, accessToken string, mechanisms []s
 		return fmt.Errorf("EHLO for auth failed: %w", err)
 	}
 
-	if err := c.smtpClient.Auth(auth); err != nil {
+	if err := c.smtpClient.Auth(answerAll{auth}); err != nil {
 		c.debugLogMessage("<<< Authentication failed")
 		return fmt.Errorf("authentication failed: %w", err)
 	}
@@ -404,7 +401,23 @@ func (c *SMTPClient) Auth(username, password, accessToken string, mechanisms []s
 	return nil
 }
 
-// SendMail sends an email message.
+// notSentError is a lost connection before the server asked for the content, so
+// the message was certainly not accepted.
+type notSentError struct{ error }
+
+func (e *notSentError) Unwrap() error { return e.error }
+
+func notSent(format string, args ...any) error {
+	err := fmt.Errorf(format, args...)
+	var reply *textproto.Error
+	if errors.As(err, &reply) { // a refusal, not a lost connection
+		return err
+	}
+	return &notSentError{err}
+}
+
+// SendMail sends an email message. If the connection is lost before the content
+// is sent, the error is a *notSentError.
 func (c *SMTPClient) SendMail(from string, to []string, data []byte) (string, error) {
 	// Apply rate limiting using stored context
 	ctx := c.ctx
@@ -431,7 +444,7 @@ func (c *SMTPClient) SendMail(from string, to []string, data []byte) (string, er
 	if !c.heloDone && c.heloName != "" {
 		c.heloDone = true
 		if err := smtpClient.Hello(c.heloName); err != nil {
-			return "", fmt.Errorf("EHLO failed: %w", err)
+			return "", notSent("EHLO failed: %w", err)
 		}
 	}
 
@@ -439,7 +452,7 @@ func (c *SMTPClient) SendMail(from string, to []string, data []byte) (string, er
 	c.debugLogMessage(fmt.Sprintf(">>> MAIL FROM:<%s>", from))
 	if err := smtpClient.Mail(from); err != nil {
 		c.debugLogMessage(fmt.Sprintf("<<< MAIL FROM failed: %v", err))
-		return "", fmt.Errorf("MAIL FROM failed: %w", err)
+		return "", notSent("MAIL FROM failed: %w", err)
 	}
 	c.debugLogMessage("<<< 250 Sender OK")
 
@@ -448,7 +461,7 @@ func (c *SMTPClient) SendMail(from string, to []string, data []byte) (string, er
 		c.debugLogMessage(fmt.Sprintf(">>> RCPT TO:<%s>", recipient))
 		if err := smtpClient.Rcpt(recipient); err != nil {
 			c.debugLogMessage(fmt.Sprintf("<<< RCPT TO failed: %v", err))
-			return "", fmt.Errorf("RCPT TO failed for %s: %w", recipient, err)
+			return "", notSent("RCPT TO failed for %s: %w", recipient, err)
 		}
 		c.debugLogMessage("<<< 250 Recipient OK")
 	}
@@ -458,14 +471,14 @@ func (c *SMTPClient) SendMail(from string, to []string, data []byte) (string, er
 	commandID, err := smtpClient.Text.Cmd("DATA")
 	if err != nil {
 		c.debugLogMessage(fmt.Sprintf("<<< DATA failed: %v", err))
-		return "", fmt.Errorf("DATA command failed: %w", err)
+		return "", notSent("DATA command failed: %w", err)
 	}
 	smtpClient.Text.StartResponse(commandID)
 	_, _, err = smtpClient.Text.ReadResponse(354)
 	smtpClient.Text.EndResponse(commandID)
 	if err != nil {
 		c.debugLogMessage(fmt.Sprintf("<<< DATA failed: %v", err))
-		return "", fmt.Errorf("DATA command failed: %w", err)
+		return "", notSent("DATA command failed: %w", err)
 	}
 	c.debugLogMessage("<<< 354 Start mail input; end with <CRLF>.<CRLF>")
 
@@ -577,6 +590,19 @@ func selectAuthMechanism(requested []string, available []string, hasAccessToken 
 	return ""
 }
 
+// answerAll makes a challenge that the mechanism has no answer to an error. The
+// stdlib client would otherwise end the exchange and report a success, although
+// the server has not accepted the login.
+type answerAll struct{ smtp.Auth }
+
+func (a answerAll) Next(fromServer []byte, more bool) ([]byte, error) {
+	resp, err := a.Auth.Next(fromServer, more)
+	if err == nil && more && resp == nil {
+		return nil, fmt.Errorf("unexpected challenge from the server: %q", fromServer)
+	}
+	return resp, err
+}
+
 // plainAuth implements PLAIN authentication without TLS requirement checks.
 // We use this instead of smtp.PlainAuth because we manage TLS ourselves
 // and the stdlib smtp.Client doesn't know we've already upgraded the connection.
@@ -600,6 +626,7 @@ func (a *plainAuth) Next(fromServer []byte, more bool) ([]byte, error) {
 type loginAuth struct {
 	username string
 	password string
+	step     int
 }
 
 func (a *loginAuth) Start(server *smtp.ServerInfo) (string, []byte, error) {
@@ -607,13 +634,20 @@ func (a *loginAuth) Start(server *smtp.ServerInfo) (string, []byte, error) {
 }
 
 func (a *loginAuth) Next(fromServer []byte, more bool) ([]byte, error) {
-	if more {
-		prompt := strings.ToLower(string(fromServer))
-		if strings.Contains(prompt, "username") {
-			return []byte(a.username), nil
-		} else if strings.Contains(prompt, "password") {
-			return []byte(a.password), nil
-		}
+	if !more {
+		return nil, nil
+	}
+	a.step++
+	// Servers word the prompts differently, for example "User Name"; the order
+	// is always the same.
+	prompt := strings.ToLower(string(fromServer))
+	switch {
+	case strings.Contains(prompt, "user"):
+		return []byte(a.username), nil
+	case strings.Contains(prompt, "pass"), a.step == 2:
+		return []byte(a.password), nil
+	case a.step == 1:
+		return []byte(a.username), nil
 	}
 	return nil, nil
 }
@@ -632,8 +666,11 @@ func (a *xoauth2Auth) Start(server *smtp.ServerInfo) (string, []byte, error) {
 }
 
 func (a *xoauth2Auth) Next(fromServer []byte, more bool) ([]byte, error) {
-	// XOAUTH2 is single-step, but server may send error JSON on failure
-	// Return empty to signal we have nothing more to send
+	if more {
+		// A refused token: the server sends the reason as a challenge and its
+		// final reply only after an empty answer.
+		return []byte{}, nil
+	}
 	return nil, nil
 }
 
@@ -661,7 +698,7 @@ func (a *oauthbearerAuth) Next(_ []byte, more bool) ([]byte, error) {
 	// On failure the server sends a base64 JSON error as a continuation (more=true).
 	// RFC 7628 §3.2.3 requires the client to send a single kvsep (\x01) dummy response so
 	// the server can finish the exchange with a clean SASL failure instead of leaving the
-	// state machine hanging. (XOAUTH2 returns nil here; OAUTHBEARER differs by sending it.)
+	// state machine hanging. (XOAUTH2 expects an empty response instead.)
 	if more {
 		return []byte("\x01"), nil
 	}
@@ -779,13 +816,17 @@ func (a *gssapiAuth) Next(fromServer []byte, more bool) ([]byte, error) {
 		return nil, nil
 	}
 
-	switch a.step {
-	case 1:
-		// Server optionally sends AP_REP (mutual auth); skip verification (testing tool)
+	// A GSS wrap token (RFC 4121) starts with 05 04. A server that sends no
+	// AP_REP starts with it.
+	if a.step == 1 && !bytes.HasPrefix(fromServer, []byte{0x05, 0x04}) {
+		// AP_REP (mutual auth); skip verification (testing tool). The empty answer
+		// asks for the next step (RFC 4752).
 		a.step = 2
-		return nil, nil
+		return []byte{}, nil
+	}
 
-	case 2:
+	switch a.step {
+	case 1, 2:
 		// Server sends GSS-wrapped security layer options: [flags, buf_hi, buf_mid, buf_lo]
 		// Respond with no-security-layer: bitmask=1, max buf size=0
 		secLayer := []byte{0x01, 0x00, 0x00, 0x00}

@@ -57,8 +57,8 @@ func (s *Server) Run(ctx context.Context) error {
 		Addr:         addr,
 		Handler:      s.handler(),
 		ReadTimeout:  5 * time.Second,
-		WriteTimeout: 70 * time.Second, // handler timeout is 60s; extra 10s for response flush
-		IdleTimeout:  60 * time.Second, // keep-alive connections closed after 60s of inactivity
+		WriteTimeout: smtpSendTimeout + 10*time.Second, // the longest handler, and time for the response
+		IdleTimeout:  60 * time.Second,                 // keep-alive connections closed after 60s of inactivity
 	}
 
 	s.logger.Info("HTTP server listening", "addr", addr)

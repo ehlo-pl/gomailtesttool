@@ -123,6 +123,11 @@ func sendOrQueue(ctx context.Context, config *Config, csvLogger logger.Logger, s
 		func(m *queue.Message, csv logger.Logger) error {
 			cfg := *config
 			cfg.Prepared = m
+			if config.RawMessage != nil && config.RawMessageID == "" && config.MessageID == "" && config.MessageIDSuffix == "" {
+				// An .eml template without a Message-ID is sent as it is. Only the
+				// copy for the queue gets one.
+				cfg.Prepared = nil
+			}
 			return SendMail(ctx, &cfg, csv, slogLogger)
 		})
 }

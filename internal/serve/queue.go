@@ -42,8 +42,9 @@ func (s *Server) QueueBroken() { s.queueBroken = true }
 
 // outgoing is one send request.
 type outgoing struct {
-	name  string // for the CSV log, "smtp-sendmail"
-	label string // for people, "SMTP"
+	backend string // queue.BackendSMTP
+	name    string // for the CSV log, "smtp-sendmail"
+	label   string // for people, "SMTP"
 	// build validates the request and builds the message for the queue.
 	build func() (*queue.Message, *sendError)
 	// send sends the message built before, or builds it if that is nil.
@@ -55,7 +56,7 @@ type outgoing struct {
 func (s *Server) smtpOutgoing(req smtpSendRequest) outgoing {
 	key := req.IdempotencyKey
 	req.IdempotencyKey = "" // not part of the content
-	return outgoing{"smtp-sendmail", "SMTP", func() (*queue.Message, *sendError) {
+	return outgoing{queue.BackendSMTP, "smtp-sendmail", "SMTP", func() (*queue.Message, *sendError) {
 		cfg, se := s.prepareSMTP(req)
 		if se != nil {
 			return nil, se
@@ -69,7 +70,7 @@ func (s *Server) smtpOutgoing(req smtpSendRequest) outgoing {
 func (s *Server) msgraphOutgoing(req msgraphSendRequest) outgoing {
 	key := req.IdempotencyKey
 	req.IdempotencyKey = "" // not part of the content
-	return outgoing{"msgraph-sendmail", "Microsoft Graph", func() (*queue.Message, *sendError) {
+	return outgoing{queue.BackendGraph, "msgraph-sendmail", "Microsoft Graph", func() (*queue.Message, *sendError) {
 		cfg, se := s.prepareMsgraph(req)
 		if se != nil {
 			return nil, se
@@ -83,7 +84,7 @@ func (s *Server) msgraphOutgoing(req msgraphSendRequest) outgoing {
 func (s *Server) ewsOutgoing(req ewsSendRequest) outgoing {
 	key := req.IdempotencyKey
 	req.IdempotencyKey = "" // not part of the content
-	return outgoing{"ews-sendmail", "EWS", func() (*queue.Message, *sendError) {
+	return outgoing{queue.BackendEWS, "ews-sendmail", "EWS", func() (*queue.Message, *sendError) {
 		cfg, se := s.prepareEWS(req)
 		if se != nil {
 			return nil, se
@@ -97,7 +98,7 @@ func (s *Server) ewsOutgoing(req ewsSendRequest) outgoing {
 func (s *Server) gmailOutgoing(req gmailSendRequest) outgoing {
 	key := req.IdempotencyKey
 	req.IdempotencyKey = "" // not part of the content
-	return outgoing{"gmail-sendmail", "Gmail", func() (*queue.Message, *sendError) {
+	return outgoing{queue.BackendGmail, "gmail-sendmail", "Gmail", func() (*queue.Message, *sendError) {
 		cfg, se := s.prepareGmail(req)
 		if se != nil {
 			return nil, se
@@ -166,6 +167,15 @@ func (s *Server) deliver(ctx context.Context, o outgoing, newLog func(name strin
 		return directOnly()
 	}
 
+	// Before the message is built for the queue: a backend that the queue cannot
+	// use may still send directly.
+	if q.Mode != queue.ModeAlways && !q.Serves(o.backend) {
+		if o.key != "" {
+			return accepted{}, unavailable("the queue is not available for this backend, so the idempotency key cannot be honoured")
+		}
+		return directOnly()
+	}
+
 	m, se := o.build()
 	if se != nil {
 		return accepted{}, se
@@ -182,12 +192,6 @@ func (s *Server) deliver(ctx context.Context, o outgoing, newLog func(name strin
 
 	if q.Mode == queue.ModeAlways {
 		return s.store(ctx, m, opts, "")
-	}
-	if !q.Serves(m.Backend) {
-		if o.key != "" {
-			return accepted{}, unavailable("the queue is not available for this backend, so the idempotency key cannot be honoured")
-		}
-		return directOnly()
 	}
 
 	// auto: do not bother a server that is known to refuse messages.

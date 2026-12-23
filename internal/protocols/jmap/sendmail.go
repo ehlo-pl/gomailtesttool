@@ -221,6 +221,10 @@ func sendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 		Attachments: jmapAttachments,
 		Headers:     customHeaders,
 	}
+	if config.Prepared != nil {
+		// The copy for the queue has the same Message-ID.
+		draft.MessageId = []string{config.Prepared.MessageID}
+	}
 
 	logger.LogDebug(slogLogger, "Sending mail",
 		"from", mailFrom, "to", strings.Join(config.To, ", "),

@@ -382,12 +382,14 @@ func exportMessages(ctx context.Context, svc *gmailapi.Service, config *Config, 
 	}
 
 	success := 0
+	var failures []error
 	results := make([]exportResult, 0, len(listRes.Messages))
 	for _, m := range listRes.Messages {
 		filePath, exportErr := exportMessageToEML(ctx, svc, config, m.Id, dir)
 		if exportErr != nil {
 			log.Printf("Error exporting message %s: %v", m.Id, exportErr)
 			rlog.Write(ActionExportMessages, StatusError, config.Mailbox, exportErr.Error(), m.Id, "")
+			failures = append(failures, exportErr)
 			continue
 		}
 		success++
@@ -404,7 +406,7 @@ func exportMessages(ctx context.Context, svc *gmailapi.Service, config *Config, 
 	} else {
 		fmt.Printf("Successfully exported %d/%d messages.\n", success, len(listRes.Messages))
 	}
-	return nil
+	return export.Incomplete("exported", len(listRes.Messages), failures)
 }
 
 // deleteMessages searches for matching messages and moves each one to Gmail's
@@ -438,6 +440,7 @@ func deleteMessages(ctx context.Context, svc *gmailapi.Service, config *Config, 
 	}
 
 	success := make([]string, 0, len(listRes.Messages))
+	var failures []error
 	for _, message := range listRes.Messages {
 		err := retryGmail(ctx, config, func() error {
 			_, apiErr := svc.Users.Messages.Trash("me", message.Id).Context(ctx).Do()
@@ -447,6 +450,7 @@ func deleteMessages(ctx context.Context, svc *gmailapi.Service, config *Config, 
 			deleteErr := enrichGmailAPIError(err, ActionDeleteMessages)
 			log.Printf("Error moving message %s to Trash: %v", message.Id, deleteErr)
 			rlog.Write(ActionDeleteMessages, StatusError, config.Mailbox, deleteErr.Error(), message.Id)
+			failures = append(failures, deleteErr)
 			continue
 		}
 		success = append(success, message.Id)
@@ -461,7 +465,7 @@ func deleteMessages(ctx context.Context, svc *gmailapi.Service, config *Config, 
 	} else {
 		fmt.Printf("Successfully moved %d/%d messages to Trash.\n", len(success), len(listRes.Messages))
 	}
-	return nil
+	return export.Incomplete("deleted", len(listRes.Messages), failures)
 }
 
 // exportMessageToEML fetches a message's raw RFC822 content, base64url-decodes
@@ -483,8 +487,8 @@ func exportMessageToEML(ctx context.Context, svc *gmailapi.Service, config *Conf
 	}
 
 	filename := fmt.Sprintf("msg_%s.eml", export.SanitizeFilename(id))
-	filePath := filepath.Join(dir, filename)
-	if err := export.WriteFile(filePath, raw); err != nil {
+	filePath, err := export.WriteUnique(filepath.Join(dir, filename), raw)
+	if err != nil {
 		return "", fmt.Errorf("failed to write EML file: %w", err)
 	}
 	logVerbose(config.VerboseMode, "Exported message to %s", filePath)
@@ -825,7 +829,7 @@ func buildSearchQuery(messageID, subject string) string {
 		parts = append(parts, "rfc822msgid:"+strings.Trim(messageID, "<>"))
 	}
 	if subject != "" {
-		parts = append(parts, fmt.Sprintf("subject:(%s)", subject))
+		parts = append(parts, fmt.Sprintf("subject:\"%s\"", subject)) // quoted: operators have no effect
 	}
 	return strings.Join(parts, " ")
 }

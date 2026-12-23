@@ -3,6 +3,7 @@ package smtp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -22,6 +23,9 @@ const (
 	// maxSessionMessages is the number of messages sent over one connection.
 	// Many servers limit it; reconnecting early avoids running into the limit.
 	maxSessionMessages = 100
+	// maxLimiterWait is the part of the time for one message that may be spent
+	// waiting for the rate limit.
+	maxLimiterWait = 2 * time.Minute
 )
 
 // sessionSender implements send.Sender and keeps its connection open between
@@ -36,7 +40,8 @@ type sessionSender struct {
 }
 
 // NewSessionSenders checks config and returns a function that creates senders
-// which reuse their connection. All of them share the configured rate limit.
+// which reuse their connection. All of them share the configured rate limit,
+// which counts messages and not the commands that open a session.
 // config.Host is required; with UseMX it is the domain.
 func NewSessionSenders(config *Config, log *slog.Logger) (func() (send.Sender, error), error) {
 	if config != nil && config.Host == "" {
@@ -48,6 +53,7 @@ func NewSessionSenders(config *Config, log *slog.Logger) (func() (send.Sender, e
 	}
 	raw := checked.(*rawSender)
 	limiter := ratelimit.New(raw.config.RateLimit)
+	raw.config.RateLimit = 0 // the clients do not wait themselves; raw has its own copy
 	return func() (send.Sender, error) {
 		return &sessionSender{config: raw.config, limiter: limiter, log: raw.log}, nil
 	}, nil
@@ -68,7 +74,7 @@ func (s *sessionSender) connect(ctx context.Context) error {
 
 	setupCtx, cancel := context.WithTimeout(ctx, sessionSetupTimeout)
 	defer cancel()
-	client, err := dial(setupCtx, s.config, s.config.Host, s.limiter, s.log)
+	client, err := dial(setupCtx, s.config, s.config.Host, nil, s.log)
 	if err != nil {
 		return err
 	}
@@ -81,10 +87,18 @@ func (s *sessionSender) Send(ctx context.Context, m send.Message) (send.Result, 
 	if m.From == "" || len(m.To) == 0 {
 		return send.Result{}, errEnvelope
 	}
+	// Before the session is opened, so that waiting neither uses up the time for
+	// the login nor lets an open session time out.
+	limiterCtx, cancel := context.WithTimeout(ctx, maxLimiterWait)
+	err := s.limiter.Wait(limiterCtx)
+	cancel()
+	if err != nil {
+		return send.Result{}, fmt.Errorf("rate limit wait failed: %w", err)
+	}
 	if err := s.connect(ctx); err != nil {
 		return send.Result{}, err
 	}
-	s.client.ctx = ctx // the rate limiter waits on it
+	s.client.ctx = ctx
 	stop := s.client.abortOnDone(ctx)
 	defer stop()
 
@@ -140,7 +154,7 @@ func ClassifySendError(err error) send.Verdict {
 		}
 		return verdict(send.Deferred)
 	case inSetup && reply != nil: // for example a refused login
-		return verdict(send.Setup)
+		return verdict(send.Refused)
 	case inSetup:
 		if isNetworkError(err) {
 			return verdict(send.Unreachable)
@@ -169,8 +183,9 @@ func isNetworkError(err error) bool {
 	return kind == errclass.Network || kind == errclass.Unknown && (errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, net.ErrClosed))
 }
 
-// Route names the server that config sends through: "host:port", with the
-// address of an --address override appended, or "mx:domain:port". Queued
+// Route names the server and account that config sends through: "host:port",
+// after "user@" if there is a user name, with the address of an --address
+// override appended, or "mx:domain:port". Queued
 // messages are delivered only by a worker with the same route.
 func Route(config *Config) string {
 	port := config.Port
@@ -178,6 +193,9 @@ func Route(config *Config) string {
 		port = 465
 	}
 	route := net.JoinHostPort(strings.ToLower(config.Host), strconv.Itoa(port))
+	if config.Username != "" {
+		route = strings.ToLower(config.Username) + "@" + route
+	}
 	if config.UseMX {
 		return "mx:" + route
 	}

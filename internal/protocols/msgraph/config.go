@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ehlo-pl/gomailtesttool/internal/common/email"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	mimebuilder "github.com/ehlo-pl/gomailtesttool/internal/common/mime"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/oneline"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
@@ -24,6 +25,9 @@ import (
 type Config struct {
 	Queue    queue.SendOptions // sendmail: when to store the message in the persistent queue
 	Prepared *queue.Message    // Runtime state: send this message, already built from the other fields
+	// Runtime state: a queue with a worker takes over after a temporary refusal,
+	// so do not wait and retry here.
+	QueueTakesOver bool
 
 	// Core configuration
 	ShowVersion bool   // Display version information and exit
@@ -401,6 +405,9 @@ func parseStringSlice(s string) stringSlice {
 
 // validateConfiguration validates all required configuration fields
 func validateConfiguration(config *Config) error {
+	if err := logger.ValidateLogFormat(config.LogFormat); err != nil {
+		return err
+	}
 	if config.Action == ActionSendMail {
 		if err := config.Queue.Validate(); err != nil {
 			return err

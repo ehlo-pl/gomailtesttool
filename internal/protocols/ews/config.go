@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	mimebuilder "github.com/ehlo-pl/gomailtesttool/internal/common/mime"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/network"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/oneline"
@@ -387,6 +388,9 @@ func parseStringSlice(s string) []string {
 
 // validateConfiguration validates the EWS configuration and resolves auto auth method.
 func validateConfiguration(config *Config) error {
+	if err := logger.ValidateLogFormat(config.LogFormat); err != nil {
+		return err
+	}
 	if config.Action == ActionSendMail {
 		if err := config.Queue.Validate(); err != nil {
 			return err

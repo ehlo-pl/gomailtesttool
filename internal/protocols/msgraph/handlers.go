@@ -331,7 +331,7 @@ func SendEmail(ctx context.Context, client *msgraphsdk.GraphServiceClient, sende
 	responseOption := nethttplibrary.NewHeadersInspectionOptions()
 	responseOption.InspectResponseHeaders = true
 	request.AddRequestOptions([]abstractions.RequestOption{responseOption})
-	if config.Prepared != nil {
+	if config.QueueTakesOver {
 		request.AddRequestOptions([]abstractions.RequestOption{leaveThrottlingToQueue})
 	}
 
@@ -483,7 +483,7 @@ func SaveDraft(ctx context.Context, client *msgraphsdk.GraphServiceClient, sende
 	return returnErr
 }
 
-func createInvite(ctx context.Context, client *msgraphsdk.GraphServiceClient, mailbox, subject, startTimeStr, endTimeStr string, config *Config, logger logger.Logger) {
+func createInvite(ctx context.Context, client *msgraphsdk.GraphServiceClient, mailbox, subject, startTimeStr, endTimeStr string, config *Config, logger logger.Logger) error {
 	rlog := newResultLog(logger, ActionSendInvite)
 	event := models.NewEvent()
 	event.SetSubject(&subject)
@@ -554,12 +554,14 @@ func createInvite(ctx context.Context, client *msgraphsdk.GraphServiceClient, ma
 	logVerbose(config.VerboseMode, "Calendar invite - Subject: %s, Start: %s, End: %s", subject, startTime.Format(time.RFC3339), endTime.Format(time.RFC3339))
 	createdEvent, err := client.Users().ByUserId(mailbox).Events().Post(ctx, event, nil)
 
+	var returnErr error
 	status := StatusSuccess
 	eventID := "N/A"
 	if err != nil {
 		// Enrich error with rate limit and service error details
 		enrichedErr := enrichGraphAPIError(err, logger, "createInvite")
 		log.Printf("Error creating invite: %v", enrichedErr)
+		returnErr = fmt.Errorf("error creating invite: %w", enrichedErr)
 		status = fmt.Sprintf("%s: %v", StatusError, enrichedErr)
 	} else {
 		if createdEvent.GetId() != nil {
@@ -587,6 +589,7 @@ func createInvite(ctx context.Context, client *msgraphsdk.GraphServiceClient, ma
 	if logger != nil {
 		rlog.Write(ActionSendInvite, status, mailbox, subject, startTime.Format(time.RFC3339), endTime.Format(time.RFC3339), eventID)
 	}
+	return returnErr
 }
 
 func listMailFolders(ctx context.Context, client *msgraphsdk.GraphServiceClient, mailbox string, config *Config, csvLogger logger.Logger) (retErr error) {
@@ -815,6 +818,12 @@ func getSchedule(ctx context.Context, client *msgraphsdk.GraphServiceClient, mai
 
 	// Get availability view from first schedule
 	info := scheduleInfo[0]
+	if err := scheduleError(info); err != nil {
+		if logger != nil {
+			rlog.Write(ActionGetSchedule, fmt.Sprintf("Error: %v", err), mailbox, recipient, windowStartStr, "N/A")
+		}
+		return fmt.Errorf("error checking availability for %s: %w", recipient, err)
+	}
 	availabilityView := ""
 	if info.GetAvailabilityView() != nil {
 		availabilityView = *info.GetAvailabilityView()
@@ -899,6 +908,16 @@ func getSchedule(ctx context.Context, client *msgraphsdk.GraphServiceClient, mai
 	}
 
 	return nil
+}
+
+// scheduleError returns the reason why Graph could not read a calendar. It is
+// part of a successful response; without it the person would look free.
+func scheduleError(info models.ScheduleInformationable) error {
+	e := info.GetError()
+	if e == nil {
+		return nil
+	}
+	return fmt.Errorf("%s: %s", derefOr(e.GetResponseCode(), "Error"), derefOr(e.GetMessage(), "no details"))
 }
 
 // getScheduleViaPost reads availability with POST /users/{id}/calendar/getSchedule.
@@ -1137,6 +1156,13 @@ func findTimeSlot(ctx context.Context, client *msgraphsdk.GraphServiceClient, ma
 			rlog.Write(ActionFindTimeSlot, fmt.Sprintf("Error: %s", errMsg), mailbox, recipient, "", "")
 		}
 		return fmt.Errorf("%s", errMsg)
+	}
+
+	if err := scheduleError(scheduleInfo[0]); err != nil {
+		if logger != nil {
+			rlog.Write(ActionFindTimeSlot, fmt.Sprintf("Error: %v", err), mailbox, recipient, "", "")
+		}
+		return fmt.Errorf("error fetching schedule for %s: %w", recipient, err)
 	}
 
 	// Collect busy intervals (everything not explicitly free).
@@ -1440,11 +1466,13 @@ func exportMessages(ctx context.Context, client *msgraphsdk.GraphServiceClient, 
 	}
 
 	successCount := 0
+	var failures []error
 	for _, message := range messages {
 		messageID := derefOr(message.GetId(), "")
 		filePath, err := exportOne(ctx, client, mailbox, message, exportDir, config)
 		if err != nil {
 			log.Printf("Error exporting message ID %s: %v", messageID, err)
+			failures = append(failures, err)
 			if logger != nil {
 				rlog.Write(ActionExportMessages, StatusError, mailbox, err.Error(), messageID, "")
 			}
@@ -1454,6 +1482,7 @@ func exportMessages(ctx context.Context, client *msgraphsdk.GraphServiceClient, 
 		if config.Delete {
 			if err := deleteGraphMessage(ctx, client, mailbox, messageID, config.Permanent); err != nil {
 				log.Printf("Error deleting exported message ID %s: %v", messageID, err)
+				failures = append(failures, fmt.Errorf("exported, but not deleted: %w", err))
 				if logger != nil {
 					rlog.Write(ActionExportMessages, StatusError, mailbox, err.Error(), messageID, filePath)
 				}
@@ -1475,7 +1504,7 @@ func exportMessages(ctx context.Context, client *msgraphsdk.GraphServiceClient, 
 		fmt.Printf("Successfully exported %d/%d messages.\n", successCount, messageCount)
 	}
 
-	return nil
+	return export.Incomplete("exported", messageCount, failures)
 }
 
 func exportOne(ctx context.Context, client *msgraphsdk.GraphServiceClient, mailbox string, message models.Messageable, dir string, config *Config) (string, error) {
@@ -1543,8 +1572,8 @@ func exportMessageViaExportItems(ctx context.Context, client *msgraphsdk.GraphSe
 	if message.GetInternetMessageId() != nil && *message.GetInternetMessageId() != "" {
 		name = *message.GetInternetMessageId()
 	}
-	filePath := filepath.Join(dir, fmt.Sprintf("msg_%s.bin", export.SanitizeFilename(name)))
-	if err := os.WriteFile(filePath, data, 0600); err != nil {
+	filePath, err := export.WriteUnique(filepath.Join(dir, fmt.Sprintf("msg_%s.bin", export.SanitizeFilename(name))), data)
+	if err != nil {
 		return "", fmt.Errorf("failed to write export file: %w", err)
 	}
 	logVerbose(config.VerboseMode, "Exported message via exportItems to %s", filePath)
@@ -1828,9 +1857,8 @@ func exportMessageToEML(ctx context.Context, client *msgraphsdk.GraphServiceClie
 	}
 
 	filename := fmt.Sprintf("msg_%s.eml", export.SanitizeFilename(name))
-	filePath := filepath.Join(dir, filename)
-
-	if err := export.WriteFile(filePath, mimeContent); err != nil {
+	filePath, err := export.WriteUnique(filepath.Join(dir, filename), mimeContent)
+	if err != nil {
 		return "", fmt.Errorf("failed to write EML file: %w", err)
 	}
 

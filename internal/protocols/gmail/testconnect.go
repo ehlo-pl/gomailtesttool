@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -51,7 +52,7 @@ func testConnect(ctx context.Context, config *Config, csvLogger logger.Logger, s
 		return err
 	}
 
-	logDebug(slogLogger, "Probing Gmail endpoint", "url", gmailConnectEndpoint, "proxy", config.ProxyURL)
+	logDebug(slogLogger, "Probing Gmail endpoint", "url", gmailConnectEndpoint, "proxy", redactedProxy(config))
 
 	start := time.Now()
 	resp, err := client.Do(req)
@@ -129,7 +130,7 @@ func connectTransport(config *Config) (*http.Transport, error) {
 	if config.ProxyURL != "" {
 		proxyURL, err := url.Parse(config.ProxyURL)
 		if err != nil {
-			return nil, fmt.Errorf("invalid proxy URL %q: %w", config.ProxyURL, err)
+			return nil, errors.New("invalid proxy URL") // err would repeat the URL and its password
 		}
 		return &http.Transport{Proxy: http.ProxyURL(proxyURL)}, nil
 	}
@@ -223,4 +224,13 @@ func certCSVFields(certs []*x509.Certificate) (subject, issuer, sans, validFrom,
 		strings.Join(cert.DNSNames, ";"),
 		cert.NotBefore.Format("2006-01-02"),
 		cert.NotAfter.Format("2006-01-02")
+}
+
+// redactedProxy is the proxy URL without its password, for messages.
+func redactedProxy(config *Config) string {
+	u, err := url.Parse(config.ProxyURL)
+	if err != nil {
+		return "(invalid)"
+	}
+	return u.Redacted()
 }

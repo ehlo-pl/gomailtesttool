@@ -363,8 +363,7 @@ func newSendInviteCmd(v *viper.Viper) *cobra.Command {
 				inviteSubject = "It's testing event"
 			}
 
-			createInvite(ctx, client, config.Mailbox, inviteSubject, config.StartTime, config.EndTime, config, csvLogger)
-			return nil
+			return createInvite(ctx, client, config.Mailbox, inviteSubject, config.StartTime, config.EndTime, config, csvLogger)
 		},
 	}
 	cmd.Flags().String("subject", "Automated Tool Notification", "Calendar invite subject (env: MSGRAPHSUBJECT)")

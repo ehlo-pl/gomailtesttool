@@ -79,6 +79,10 @@ type Pool struct {
 	wake chan struct{}
 
 	eventMu sync.Mutex
+	// login is held by a worker from before it claims a message until its first
+	// delivery over a new session succeeded or its failure is recorded. A wrong
+	// password is thus tried once and not by every worker.
+	login   sync.Mutex
 	unsaved atomic.Int32 // deliveries whose result could not be stored yet
 }
 
@@ -190,7 +194,16 @@ func (p *Pool) sweep(ctx context.Context) {
 // work is the loop of one worker. Its session stays open between messages.
 func (p *Pool) work(ctx, sendCtx context.Context) {
 	var sender send.Sender
+	ready, holding := false, false // the session has delivered; p.login is held
+	release := func() {
+		if holding {
+			p.login.Unlock()
+			holding = false
+		}
+	}
+	defer release()
 	closeSender := func() {
+		ready = false
 		if sender != nil {
 			_ = sender.Close()
 			sender = nil
@@ -199,21 +212,31 @@ func (p *Pool) work(ctx, sendCtx context.Context) {
 	defer closeSender()
 
 	for ctx.Err() == nil {
+		release()
 		// While a delivery cannot be recorded, the next one could not be either.
 		if p.unsaved.Load() > 0 {
 			sleep(ctx, pollInterval)
 			continue
+		}
+		if !ready {
+			p.login.Lock()
+			holding = true
+			if ctx.Err() != nil {
+				return
+			}
 		}
 		m, err := p.o.Store.Claim(ctx, p.o.Route, leaseTime)
 		if err != nil {
 			if ctx.Err() != nil {
 				return
 			}
+			release()
 			p.o.Log.Error("Could not claim a queued message", "error", err)
 			sleep(ctx, time.Second)
 			continue
 		}
 		if m == nil {
+			release()
 			idle := time.NewTimer(idleTimeout)
 			select {
 			case <-ctx.Done():
@@ -246,12 +269,15 @@ func (p *Pool) work(ctx, sendCtx context.Context) {
 			cancel()
 			if err != nil {
 				verdict = p.o.Classify(err)
+			} else {
+				ready = true
+				release()
 			}
 		} else {
 			sender = nil
 		}
 
-		if m.trial {
+		if m.trial && (err == nil || sendCtx.Err() == nil) { // a send cut short by the shutdown shows nothing
 			p.finishTrial(m, err, verdict)
 		}
 		switch {

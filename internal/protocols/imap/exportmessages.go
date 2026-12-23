@@ -99,12 +99,15 @@ func exportMessages(ctx context.Context, config *Config, csvLogger logger.Logger
 	}
 
 	successCount := 0
+	var failures []error
 	for _, uid := range uids {
 		uidStr := fmt.Sprintf("%d", uid)
 
 		if config.Action == ActionDeleteMessages {
 			if err := client.DeleteMessage(ctx, uid); err != nil {
+				logger.LogError(slogLogger, "Failed to delete message", "error", err, "uid", uint32(uid))
 				writeExportRow(csvLogger, slogLogger, config, false, uidStr, "", err.Error())
+				failures = append(failures, err)
 				continue
 			}
 			successCount++
@@ -117,14 +120,16 @@ func exportMessages(ctx context.Context, config *Config, csvLogger logger.Logger
 		if err != nil {
 			logger.LogError(slogLogger, "FETCH failed", "error", err, "uid", uint32(uid))
 			writeExportRow(csvLogger, slogLogger, config, false, uidStr, "", err.Error())
+			failures = append(failures, err)
 			continue
 		}
 
 		filename := fmt.Sprintf("msg_%s.eml", export.SanitizeFilename(uidStr))
-		filePath := filepath.Join(exportDir, filename)
-		if err := export.WriteFile(filePath, body); err != nil {
+		filePath, err := export.WriteUnique(filepath.Join(exportDir, filename), body)
+		if err != nil {
 			logger.LogError(slogLogger, "Failed to write EML file", "error", err, "uid", uint32(uid))
 			writeExportRow(csvLogger, slogLogger, config, false, uidStr, "", err.Error())
+			failures = append(failures, err)
 			continue
 		}
 
@@ -132,7 +137,7 @@ func exportMessages(ctx context.Context, config *Config, csvLogger logger.Logger
 			if err := client.DeleteMessage(ctx, uid); err != nil {
 				logger.LogError(slogLogger, "Failed to delete exported message", "uid", uint32(uid), "error", err)
 				writeExportRow(csvLogger, slogLogger, config, false, uidStr, filePath, err.Error())
-				successCount++
+				failures = append(failures, fmt.Errorf("exported, but not deleted: %w", err))
 				continue
 			}
 			fmt.Printf("Successfully deleted UID %d\n", uid)
@@ -149,7 +154,7 @@ func exportMessages(ctx context.Context, config *Config, csvLogger logger.Logger
 		action = "deleted"
 	}
 	fmt.Printf("Successfully %s %d/%d messages.\n", action, successCount, len(uids))
-	return nil
+	return export.Incomplete(action, len(uids), failures)
 }
 
 // writeExportRow writes a single CSV row for the exportmessages action.

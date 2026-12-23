@@ -1,6 +1,7 @@
 package validation
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -232,7 +233,8 @@ func ValidateProxyURL(proxyURL string) error {
 	// Parse URL
 	u, err := url.Parse(proxyURL)
 	if err != nil {
-		return fmt.Errorf("invalid proxy URL format: %w", err)
+		// err is left out: it repeats the URL, which can contain a password.
+		return errors.New("invalid proxy URL format (special characters in the user name or password must be percent-encoded)")
 	}
 
 	// Validate scheme (http, https, socks5)

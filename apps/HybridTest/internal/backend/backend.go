@@ -67,6 +67,7 @@ func imapConfig(ep *config.Endpoint) *imap.Config {
 	v := ep.Viper()
 	v.SetDefault("maxretries", 3)
 	cfg := imap.ConfigFromViper(v)
+	cfg.ConnectAddress = "" // 'address' is the mail address of the mailbox here, not a server
 	if cfg.IMAPS && !v.IsSet("port") {
 		cfg.Port = 993
 	}
@@ -78,6 +79,7 @@ func pop3Config(ep *config.Endpoint) *pop3.Config {
 	v := ep.Viper()
 	v.SetDefault("maxretries", 3)
 	cfg := pop3.ConfigFromViper(v)
+	cfg.ConnectAddress = "" // 'address' is the mail address of the mailbox here, not a server
 	if cfg.POP3S && !v.IsSet("port") {
 		cfg.Port = 995
 	}

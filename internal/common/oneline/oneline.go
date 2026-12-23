@@ -109,7 +109,7 @@ func Print(w io.Writer, command string, err error) {
 	if rows > 1 {
 		parts = append(parts, fmt.Sprintf("records=%d", rows))
 	}
-	if err == nil && failed > 0 {
+	if failed > 0 && (err == nil || failed < rows) {
 		parts = append(parts, fmt.Sprintf("failed=%d", failed))
 	}
 	for _, f := range fields {

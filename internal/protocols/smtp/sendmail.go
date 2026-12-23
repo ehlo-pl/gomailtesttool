@@ -42,7 +42,14 @@ func SendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 	if !composed {
 		return send.WithVerdict(err, ClassifySendError(&SetupError{err}))
 	}
-	return send.WithVerdict(err, ClassifySendError(err))
+	verdict := ClassifySendError(err)
+	var lost *notSentError
+	if errors.As(err, &lost) && !errors.Is(err, context.Canceled) {
+		// Workers keep the verdict "temporary", so that a message that makes the
+		// server drop the connection does not stop the others.
+		verdict.Disposition = send.Unreachable
+	}
+	return send.WithVerdict(err, verdict)
 }
 
 func sendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slogLogger *slog.Logger, composed *bool) error {

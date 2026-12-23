@@ -47,6 +47,7 @@ func imapConfig(ep *endpoint.Endpoint) *imap.Config {
 	v.SetDefault("maxretries", 3)
 	// "mailbox" is not a setting here: both inbox and junk are searched.
 	cfg := imap.ConfigFromViper(v)
+	cfg.ConnectAddress = "" // 'address' is the mail address of the mailbox here, not a server
 	if cfg.IMAPS && !v.IsSet("port") {
 		cfg.Port = 993
 	}
@@ -58,6 +59,7 @@ func pop3Config(ep *endpoint.Endpoint) *pop3.Config {
 	v := ep.Viper()
 	v.SetDefault("maxretries", 3)
 	cfg := pop3.ConfigFromViper(v)
+	cfg.ConnectAddress = "" // 'address' is the mail address of the mailbox here, not a server
 	if cfg.POP3S && !v.IsSet("port") {
 		cfg.Port = 995
 	}
@@ -67,6 +69,7 @@ func pop3Config(ep *endpoint.Endpoint) *pop3.Config {
 
 func jmapConfig(ep *endpoint.Endpoint) *jmap.Config {
 	cfg := jmap.ConfigFromViper(ep.Viper())
+	cfg.ConnectAddress = "" // 'address' is the mail address of the mailbox here, not a server
 	cfg.VerboseMode = false
 	return cfg
 }

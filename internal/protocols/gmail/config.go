@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/oneline"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 	"github.com/ehlo-pl/gomailtesttool/internal/queue"
@@ -23,6 +24,9 @@ import (
 type Config struct {
 	Queue    queue.SendOptions // sendmail: when to store the message in the persistent queue
 	Prepared *queue.Message    // Runtime state: send this message, already built from the other fields
+	// Runtime state: a queue with a worker takes over after a temporary refusal,
+	// so do not wait and retry here.
+	QueueTakesOver bool
 
 	// Target
 	Mailbox string // Impersonated user (DWD Subject) / calendar owner
@@ -330,6 +334,9 @@ func (c *Config) authMethodCount() int {
 
 // validateConfiguration validates all required configuration fields.
 func validateConfiguration(config *Config) error {
+	if err := logger.ValidateLogFormat(config.LogFormat); err != nil {
+		return err
+	}
 	if config.Action == ActionSendMail {
 		if err := config.Queue.Validate(); err != nil {
 			return err

@@ -57,11 +57,16 @@ const (
 	// Setup: no usable session because of the login, TLS or the configuration.
 	// The message was not transferred.
 	Setup
+	// Refused: the server refused the login or the access. Trying again soon is
+	// useless and can lock the account.
+	Refused
 )
 
 // ConcernsRoute reports whether the failure would hit any other message to the
 // same server and account as well.
-func (d Disposition) ConcernsRoute() bool { return d == Overloaded || d == Unreachable || d == Setup }
+func (d Disposition) ConcernsRoute() bool {
+	return d == Overloaded || d == Unreachable || d == Setup || d == Refused
+}
 
 // WorthQueueing reports whether a message that failed to be sent directly
 // should be tried again later: it was certainly not accepted, and the cause

@@ -107,13 +107,25 @@ func (s *Server) prepareSMTP(req smtpSendRequest) (*smtp.Config, *sendError) {
 		return nil, badRequest("invalid priority: " + req.Priority + " (must be one of: high, normal, low)")
 	}
 
-	// Clone base config and overlay request content.
+	// Clone base config and overlay request content. As for the other backends,
+	// content set in the server's SMTP* variables must not leak into every
+	// message.
 	cfg := *s.smtpBase
 	cfg.To = req.To
 	cfg.Cc = req.Cc
 	cfg.Bcc = req.Bcc
 	cfg.Subject = sanitizeEmailSubjectInput(req.Subject)
 	cfg.Body = sanitizeEmailBodyInput(req.Body)
+	cfg.BodyHTML = ""
+	cfg.Priority = "normal"
+	cfg.Template = ""
+	cfg.TemplateVars = nil
+	cfg.RawMessage = nil
+	cfg.RawMessageID = ""
+	cfg.Attachments = nil
+	cfg.InlineAttachments = nil
+	cfg.Headers = nil
+	cfg.MessageID = ""
 	cfg.Action = smtp.ActionSendMail
 	if req.From != "" {
 		cfg.From = req.From
@@ -123,6 +135,11 @@ func (s *Server) prepareSMTP(req smtpSendRequest) (*smtp.Config, *sendError) {
 	}
 	return &cfg, nil
 }
+
+// smtpSendTimeout limits a direct SMTP send. A server may scan the content for
+// minutes before it confirms the message; giving up earlier would report an
+// accepted message as failed. It is as long as the limit of the queue workers.
+const smtpSendTimeout = 5 * time.Minute
 
 // sendSMTP validates req against the server's SMTP base config and sends the
 // message. It is transport-agnostic — both the REST handler and the MCP tool
@@ -135,7 +152,7 @@ func (s *Server) sendSMTP(ctx context.Context, req smtpSendRequest, prepared *qu
 	}
 	cfg.Prepared = prepared // nil: build it from cfg
 
-	sendCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	sendCtx, cancel := context.WithTimeout(ctx, smtpSendTimeout)
 	defer cancel()
 
 	if err := smtp.SendMail(sendCtx, cfg, csvLogger, s.logger); err != nil {
@@ -174,12 +191,20 @@ func (s *Server) prepareMsgraph(req msgraphSendRequest) (*msgraph.Config, *sendE
 	}
 
 	// Clone base config for runtime settings (VerboseMode, retries, mailbox, etc.)
-	// and overlay request content.
+	// and overlay request content. Content set in the server's MSGRAPH*
+	// variables must not leak into every message.
 	cfg := *s.msgraphBase
 	cfg.Action = msgraph.ActionSendMail
 	cfg.To, cfg.Cc, cfg.Bcc = req.To, req.Cc, req.Bcc
 	cfg.Subject, cfg.Body, cfg.BodyHTML = req.Subject, req.Body, req.BodyHTML
+	cfg.Priority = "normal"
+	cfg.Template = ""
+	cfg.TemplateVars = nil
+	cfg.MIMEBase64 = ""
 	cfg.AttachmentFiles = nil
+	cfg.InlineAttachmentFiles = nil
+	cfg.Headers = nil
+	cfg.MessageID = ""
 	if req.Priority != "" {
 		cfg.Priority = strings.ToLower(req.Priority)
 	}
@@ -197,6 +222,7 @@ func (s *Server) sendMsgraph(ctx context.Context, req msgraphSendRequest, prepar
 		return se
 	}
 	cfg.Prepared = prepared // nil: build it from cfg
+	cfg.QueueTakesOver = prepared != nil
 
 	sendCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
@@ -338,6 +364,7 @@ func (s *Server) sendGmail(ctx context.Context, req gmailSendRequest, prepared *
 		return se
 	}
 	cfg.Prepared = prepared // nil: build it from cfg
+	cfg.QueueTakesOver = prepared != nil
 
 	sendCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()

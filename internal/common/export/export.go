@@ -2,6 +2,8 @@
 package export
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -56,6 +58,42 @@ func WriteFile(path string, data []byte) error {
 		return io.ErrShortWrite
 	}
 	return file.Close()
+}
+
+// WriteUnique writes data to path with owner-only permissions and returns the
+// path used. It never overwrites another message: if path exists with other
+// content, "_2", "_3" and so on is added to the name. An existing file with the
+// same content is reused.
+func WriteUnique(path string, data []byte) (string, error) {
+	ext := filepath.Ext(path)
+	base := strings.TrimSuffix(path, ext)
+	for n := 2; ; n++ {
+		file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err == nil {
+			_, err = file.Write(data)
+			if err = errors.Join(err, file.Close()); err != nil {
+				_ = os.Remove(path) // incomplete
+				return "", err
+			}
+			return path, nil
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return "", err
+		}
+		if existing, readErr := os.ReadFile(path); readErr == nil && bytes.Equal(existing, data) {
+			return path, nil
+		}
+		path = fmt.Sprintf("%s_%d%s", base, n, ext)
+	}
+}
+
+// Incomplete returns the error of an action that failed for some of total
+// messages, or nil if errs is empty. verb is "exported" or "deleted".
+func Incomplete(verb string, total int, errs []error) error {
+	if len(errs) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%d of %d messages could not be %s: %w", len(errs), total, verb, errs[0])
 }
 
 // SanitizeFilename replaces filesystem-unsafe characters with underscores.

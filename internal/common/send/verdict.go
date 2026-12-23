@@ -74,7 +74,7 @@ func HTTPVerdict(status int, header http.Header) Verdict {
 	switch {
 	case status == http.StatusUnauthorized, status == http.StatusForbidden, status == http.StatusNotFound,
 		status == http.StatusProxyAuthRequired:
-		v.Disposition = Setup
+		v.Disposition = Refused
 	case status == http.StatusTooManyRequests, status == http.StatusServiceUnavailable:
 		v.Disposition = Overloaded
 	case status == http.StatusRequestTimeout, status == http.StatusConflict, status < 400, status >= 500:
@@ -88,7 +88,11 @@ func HTTPVerdict(status int, header http.Header) Verdict {
 // ForLogin turns the verdict on a login request into one on the message, which
 // was not transferred.
 func (v Verdict) ForLogin() Verdict {
-	if v.Disposition != Overloaded {
+	switch v.Disposition {
+	case Overloaded, Refused:
+	case Permanent:
+		v.Disposition = Refused
+	default:
 		v.Disposition = Setup
 	}
 	return v
@@ -124,11 +128,13 @@ func networkVerdict(err error) Verdict {
 		return Verdict{Disposition: Temporary} // stopped by the caller
 	}
 	switch kind, _ := errclass.Classify(err); kind {
-	case errclass.Auth, errclass.Access, errclass.DNS, errclass.TLS:
+	case errclass.Auth, errclass.Access:
+		return Verdict{Disposition: Refused}
+	case errclass.DNS, errclass.TLS:
 		return Verdict{Disposition: Setup}
 	}
 	var op *net.OpError
-	if errors.As(err, &op) && op.Op == "dial" {
+	if errors.As(err, &op) && (op.Op == "dial" || op.Op == "proxyconnect") {
 		return Verdict{Disposition: Unreachable}
 	}
 	return Verdict{Disposition: Temporary}

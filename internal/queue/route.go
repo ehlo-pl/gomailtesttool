@@ -19,12 +19,18 @@ type backoff struct{ first, last time.Duration }
 
 var (
 	overloadBackoff = backoff{time.Minute, 16 * time.Minute}   // the server is there but overloaded
-	outageBackoff   = backoff{time.Second, 1024 * time.Second} // no connection or no login
+	outageBackoff   = backoff{time.Second, 1024 * time.Second} // no connection
+	// Refused login or access. Common lockout policies allow 5 to 10 failed
+	// logins in 30 minutes.
+	refusedBackoff = backoff{15 * time.Minute, time.Hour}
 )
 
 func routeBackoff(d send.Disposition) (kind string, b backoff) {
-	if d == send.Overloaded {
+	switch d {
+	case send.Overloaded:
 		return "overloaded", overloadBackoff
+	case send.Refused:
+		return "refused", refusedBackoff
 	}
 	return "unavailable", outageBackoff
 }
