@@ -125,7 +125,7 @@ gomailtest ews testauth
 gomailtest ews getfolder
 ```
 
-See [docs/protocols/ews.md](docs/protocols/ews.md) for full flag and environment variable reference.
+See [docs/protocols/ews.md](protocols/ews.md) for full flag and environment variable reference.
 
 ## Microsoft Graph Integration Testing
 
@@ -149,7 +149,7 @@ Required Azure AD permissions:
 - `Calendars.ReadWrite` — for getevents, sendinvite, getschedule
 - `Mail.Read` — for getinbox, exportinbox, searchandexport, exportmessages
 
-See [docs/protocols/msgraph.md](docs/protocols/msgraph.md) for full permission details.
+See [docs/protocols/msgraph.md](protocols/msgraph.md) for full permission details.
 
 ## Testing Graph Eventual Consistency
 
@@ -158,7 +158,7 @@ visible to `$filter` queries until Exchange finishes indexing it. The
 `searchandexport` and `exportmessages` actions therefore retry a
 successful-but-empty result with exponential backoff (governed by
 `--maxretries` / `--retrydelay`) before reporting "no messages found". See
-[docs/protocols/msgraph.md](docs/protocols/msgraph.md) for details.
+[docs/protocols/msgraph.md](protocols/msgraph.md) for details.
 
 **Prerequisites:** same Azure AD setup as above, with `Mail.Send` + `Mail.Read`.
 
@@ -318,8 +318,8 @@ gomailtest smtp testauth --host smtp.example.com `
 ## Related Documentation
 
 - [UNIT_TESTS.md](UNIT_TESTS.md) — Unit test documentation
-- [docs/protocols/smtp.md](docs/protocols/smtp.md) — SMTP documentation (includes Mailpit guide)
-- [docs/protocols/ews.md](docs/protocols/ews.md) — EWS documentation
+- [docs/protocols/smtp.md](protocols/smtp.md) — SMTP documentation (includes Mailpit guide)
+- [docs/protocols/ews.md](protocols/ews.md) — EWS documentation
 - [BUILD.md](BUILD.md) — Build instructions
 
                           ..ooOO END OOoo..

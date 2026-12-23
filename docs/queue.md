@@ -67,7 +67,7 @@ Each message records its route. A worker delivers only messages with its own rou
 |----------|-------|------|
 | SMTP | `host:port`, with a login `user@host:port` | `--host`, `--port`, `--username`, `--address` |
 | Microsoft Graph | `msgraph:mailbox` | `--mailbox` |
-| EWS | `ews:user@host:port` | `--host`, `--port`, `--username` (`DOMAIN\user` and `user@domain` are different) |
+| EWS | `ews:user@host:port`, with `--mailbox` followed by `/mailbox` | `--host`, `--port`, `--mailbox`, `--username` (`DOMAIN\user` and `user@domain` are different) |
 | Gmail | `gmail:mailbox` | `--mailbox` |
 | JMAP | `jmap:user@host:port` | `--host`, `--port`, `--username`, `--address` |
 

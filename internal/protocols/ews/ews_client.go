@@ -29,12 +29,19 @@ const (
     xmlns:t="http://schemas.microsoft.com/exchange/services/2006/types"
     xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
   <soap:Header>
-    <t:RequestServerVersion Version="Exchange2013_SP1" />
+    <t:RequestServerVersion Version="Exchange2013_SP1" />%s
   </soap:Header>
   <soap:Body>
 %s
   </soap:Body>
 </soap:Envelope>`
+
+	impersonationHeader = `
+    <t:ExchangeImpersonation>
+      <t:ConnectingSID>
+        <t:SmtpAddress>%s</t:SmtpAddress>
+      </t:ConnectingSID>
+    </t:ExchangeImpersonation>`
 
 	autodiscoverEnvelope = `<?xml version="1.0" encoding="utf-8"?>
 <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"
@@ -166,7 +173,8 @@ func (c *EWSClient) Probe(ctx context.Context) (*http.Response, error) {
 	return resp, nil
 }
 
-// SendSOAP wraps body in an EWS SOAP envelope, applies auth, and POSTs to the EWS URL.
+// SendSOAP wraps body in an EWS SOAP envelope, applies auth, and POSTs to the
+// EWS URL. The request acts as the configured mailbox (see Config.impersonated).
 func (c *EWSClient) SendSOAP(ctx context.Context, soapBody string) ([]byte, error) {
 	return c.SendSOAPAction(ctx, soapBody, `""`)
 }
@@ -175,7 +183,11 @@ func (c *EWSClient) SendSOAP(ctx context.Context, soapBody string) ([]byte, erro
 // operations (e.g. GetUserAvailability) require the full action URI on certain
 // Exchange versions.
 func (c *EWSClient) SendSOAPAction(ctx context.Context, soapBody, soapAction string) ([]byte, error) {
-	payload := fmt.Sprintf(soapEnvelope, soapBody)
+	impersonation, mailbox := "", c.config.impersonated()
+	if mailbox != "" {
+		impersonation = fmt.Sprintf(impersonationHeader, xmlEscape(mailbox))
+	}
+	payload := fmt.Sprintf(soapEnvelope, impersonation, soapBody)
 	req, err := http.NewRequestWithContext(ctx, "POST", c.ewsURL, bytes.NewBufferString(payload))
 	if err != nil {
 		return nil, err
@@ -208,6 +220,9 @@ func (c *EWSClient) SendSOAPAction(ctx context.Context, soapBody, soapAction str
 	}
 
 	if resp.StatusCode != http.StatusOK {
+		if mailbox != "" && impersonationRefused(respBody) {
+			return nil, send.NewStatusError(resp, respBody, "HTTP %s: the account may not act as %s; it needs the ApplicationImpersonation role", resp.Status, mailbox)
+		}
 		return nil, send.NewStatusError(resp, respBody, "HTTP %s", resp.Status)
 	}
 

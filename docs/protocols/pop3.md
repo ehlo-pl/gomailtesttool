@@ -203,6 +203,6 @@ Operations are logged to `%TEMP%\_pop3tool_{action}_{date}.csv`.
 - [BUILD.md](../BUILD.md) — Build instructions
 - [docs/protocols/imap.md](imap.md) — IMAP tool
 - [docs/protocols/smtp.md](smtp.md) — SMTP tool
-- [SECURITY.md](../../SECURITY.md) — Security policy
+- [SECURITY.md](../../.github/SECURITY.md) — Security policy
 
                           ..ooOO END OOoo..

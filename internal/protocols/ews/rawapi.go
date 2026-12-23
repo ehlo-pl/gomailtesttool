@@ -51,6 +51,9 @@ func PrepareConfig(config *Config) error {
 	if err := refuseInsecureEWS(config); err != nil {
 		return err
 	}
+	if err := validateImpersonation(config); err != nil {
+		return err
+	}
 	if config.AuthMethod == "" || strings.EqualFold(config.AuthMethod, "auto") {
 		config.AuthMethod = resolveAuthMethod(config)
 	}
@@ -68,6 +71,27 @@ func PrepareConfig(config *Config) error {
 		}
 	default:
 		return fmt.Errorf("ews: unsupported auth method %q (NTLM, Basic, Bearer)", config.AuthMethod)
+	}
+	return nil
+}
+
+// impersonated returns the address of the mailbox that the requests act as
+// instead of the one of the credentials, or "". Impersonation needs a special
+// role, so it is not used for the account's own mailbox.
+func (c *Config) impersonated() string {
+	if c.MailboxIsHint || strings.EqualFold(c.Mailbox, c.Username) {
+		return ""
+	}
+	return c.Mailbox
+}
+
+func validateImpersonation(config *Config) error {
+	mailbox := config.impersonated()
+	if mailbox == "" {
+		return nil
+	}
+	if err := validation.ValidateEmail(mailbox); err != nil {
+		return fmt.Errorf("invalid mailbox: %w", err)
 	}
 	return nil
 }

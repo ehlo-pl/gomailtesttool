@@ -220,6 +220,6 @@ Operations are logged to `%TEMP%\_imaptool_{action}_{date}.csv`.
 - [BUILD.md](../BUILD.md) — Build instructions
 - [docs/protocols/smtp.md](smtp.md) — SMTP tool
 - [docs/protocols/pop3.md](pop3.md) — POP3 tool
-- [SECURITY.md](../../SECURITY.md) — Security policy
+- [SECURITY.md](../../.github/SECURITY.md) — Security policy
 
                           ..ooOO END OOoo..

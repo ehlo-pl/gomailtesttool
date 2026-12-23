@@ -29,8 +29,8 @@ type rawSender struct {
 }
 
 // OpenSender returns a quiet sender that submits ready-made messages as the
-// mailbox of the configured credentials (config.Mailbox, when set, is only
-// sent as the X-AnchorMailbox routing hint; there is no impersonation). The message is sent with SendOnly unless
+// mailbox of the configured credentials, or by impersonation as config.Mailbox
+// (unless config.MailboxIsHint is set). The message is sent with SendOnly unless
 // config.SaveToSent is set. The credentials are verified before returning.
 func OpenSender(ctx context.Context, config *Config, log *slog.Logger) (send.Sender, error) {
 	if err := PrepareConfig(config); err != nil {
@@ -59,7 +59,7 @@ func buildSendMIMEBody(raw []byte, saveCopy bool) string {
 }
 
 // Send submits m.Raw. The envelope fields of m are ignored: Exchange sends as
-// the authenticated mailbox and reads the recipients from the headers.
+// the authenticated or impersonated mailbox and reads the recipients from the headers.
 func (s *rawSender) Send(ctx context.Context, m send.Message) (send.Result, error) {
 	res := send.Result{RemoteHost: s.config.Host, TLSVersion: "TLS"}
 	if s.config.Port == 80 {

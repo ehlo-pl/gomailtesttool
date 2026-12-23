@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a problem with DkimSigner
+description: Report a problem with gomailtest or one of its applications
 title: "[Bug]: "
 labels:
   - bug
@@ -7,54 +7,92 @@ body:
   - type: markdown
     attributes:
       value: |
-        **Code of Conduct:** AI tools may be used, but a person remains responsible for every submitted contribution. Read the [Code of Conduct](../CODE_OF_CONDUCT.md), and do not include private keys, credentials, production settings, or other secrets.
-  - type: input
-    id: windows-version
+        This report is public. Remove passwords, tokens, keys, and the names and addresses of real people from everything you paste.
+
+        **Security problems:** do not report them here. Follow the [security policy](https://github.com/ehlo-pl/gomailtesttool/blob/main/.github/SECURITY.md).
+
+        AI tools may be used, but a person remains responsible for the report. See the [Code of Conduct](https://github.com/ehlo-pl/gomailtesttool/blob/main/.github/CODE_OF_CONDUCT.md).
+  - type: dropdown
+    id: program
     attributes:
-      label: Windows Server version
-      placeholder: "Windows Server 2022"
+      label: Program
+      options:
+        - gomailtest
+        - gomailtest-exchange
+        - gomailtest-gmail
+        - dmarcanalyzer
+        - testmailflow
+        - warmingup
+        - hybridtest
     validations:
       required: true
   - type: input
-    id: exchange-version
+    id: version
     attributes:
-      label: Exchange version
-      placeholder: "Exchange Server 2019 CU..."
+      label: Version
+      description: The output of `--version`.
+      placeholder: "4.3.19"
     validations:
       required: true
   - type: input
-    id: dkim-version
+    id: os
     attributes:
-      label: Installed DKIM Exchange version
-      placeholder: "3.5.3"
+      label: Operating system
+      placeholder: "Windows 11, Ubuntu 24.04, macOS 15, Docker"
     validations:
       required: true
-  - type: textarea
-    id: description
+  - type: dropdown
+    id: area
     attributes:
-      label: Description
-      description: Describe the problem and include relevant error messages or log entries.
+      label: Protocol or area
+      multiple: true
+      options:
+        - SMTP
+        - IMAP
+        - POP3
+        - JMAP
+        - EWS
+        - Microsoft Graph
+        - Gmail
+        - serve (HTTP or MCP)
+        - Message queue
+        - Other
     validations:
       required: true
-  - type: textarea
-    id: steps
+  - type: input
+    id: server
     attributes:
-      label: Steps to reproduce
-      placeholder: |
-        1. ...
-        2. ...
-        3. ...
+      label: Mail server or service
+      description: Product and version, if you know them.
+      placeholder: "Exchange Server 2019, Exchange Online, Postfix, Dovecot"
     validations:
-      required: true
+      required: false
   - type: textarea
-    id: expected
+    id: command
     attributes:
-      label: Expected behavior
+      label: Command and settings
+      description: The complete command, and the environment variables or config file it uses. Replace secrets and real addresses.
+      render: shell
     validations:
       required: true
   - type: textarea
     id: actual
     attributes:
-      label: Actual behavior
+      label: What happened
+      description: Include the exit code if it matters.
     validations:
       required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: The output with `--verbose`, if possible. It can contain addresses and subjects, so check it before you paste it.
+      render: text
+    validations:
+      required: false

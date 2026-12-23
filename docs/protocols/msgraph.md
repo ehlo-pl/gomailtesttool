@@ -649,6 +649,6 @@ For `searchandexport` and `exportmessages`, a successful-but-empty result is als
 
 - [BUILD.md](../BUILD.md) — Build instructions
 - [TROUBLESHOOTING.md](../TROUBLESHOOTING.md) — Common issues
-- [SECURITY.md](../../SECURITY.md) — Security policy
+- [SECURITY.md](../../.github/SECURITY.md) — Security policy
 
                           ..ooOO END OOoo..

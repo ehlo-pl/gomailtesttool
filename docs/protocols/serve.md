@@ -4,7 +4,7 @@ Server for sending emails programmatically — over an HTTP REST API **and** ove
 
 Credentials are loaded from environment variables at startup. Each request carries only message content — no credentials in request bodies. The MCP tools expose the same sendmail capabilities as the REST endpoints (see [MCP (Model Context Protocol)](#mcp-model-context-protocol) below).
 
-> **Security boundary:** `serve` can send mail using the credentials configured in its process, so only authorized, trusted clients should be able to reach it. Its shared API key is not caller-specific authorization, and the built-in listener uses plain HTTP (no TLS). Remote/non-loopback deployments **must** use a TLS-terminating reverse proxy or an authenticated encrypted tunnel and block direct access to the listener. A private network alone does not provide encryption. Never expose the built-in HTTP listener directly to untrusted networks. See [Secure Remote Deployments](#secure-remote-deployments) and [SECURITY.md](../../SECURITY.md#serve-mode-trust-boundary).
+> **Security boundary:** `serve` can send mail using the credentials configured in its process, so only authorized, trusted clients should be able to reach it. Its shared API key is not caller-specific authorization, and the built-in listener uses plain HTTP (no TLS). Remote/non-loopback deployments **must** use a TLS-terminating reverse proxy or an authenticated encrypted tunnel and block direct access to the listener. A private network alone does not provide encryption. Never expose the built-in HTTP listener directly to untrusted networks. See [Secure Remote Deployments](#secure-remote-deployments) and [SECURITY.md](../../.github/SECURITY.md#serve-mode-trust-boundary).
 
 ## Quick Start
 
@@ -279,7 +279,7 @@ curl -X POST http://localhost:8080/msgraph/sendmail \
 
 Send an email via Exchange Web Services (`CreateItem`). EWS credentials are taken from the `EWS*` environment variables (or the `ews` section of `--config`) at server startup; they are validated as for `gomailtest ews testauth`, and the endpoint returns `503` when they are missing or invalid.
 
-The message is sent as the authenticated EWS user, so there is no `from` field. Attachments, templates and custom headers are not supported. EWS sendmail carries only To and Cc recipients, so a non-empty `bcc` is rejected with `400` instead of being silently dropped. Set `EWSSAVETOSENT=true` to keep a copy in Sent Items.
+The message is sent as the authenticated EWS user, or as the mailbox in `EWSMAILBOX` ([impersonation](ews.md#impersonation)), so there is no `from` field. Attachments, templates and custom headers are not supported. EWS sendmail carries only To and Cc recipients, so a non-empty `bcc` is rejected with `400` instead of being silently dropped. Set `EWSSAVETOSENT=true` to keep a copy in Sent Items.
 
 **Request body:**
 
@@ -453,7 +453,7 @@ In `--mcp-stdio` mode no HTTP server is started, `--api-key` is not required, an
 |------|---------|-----------|
 | `smtp_sendmail` | SMTP | `to` (required), `cc`, `bcc`, `from`, `subject` (required), `body`, `priority` — see [POST /smtp/sendmail](#post-smtpsendmail) |
 | `msgraph_sendmail` | Microsoft Graph | `to`/`cc`/`bcc` (at least one), `subject` (required), `body`, `bodyHTML`, `priority` — see [POST /msgraph/sendmail](#post-msgraphsendmail). Attachments are not supported. |
-| `ews_sendmail` | EWS | `to` (required), `cc`, `subject` (required), `body`, `bodyHTML` — see [POST /ews/sendmail](#post-ewssendmail). Sent as the authenticated EWS user; `bcc` and attachments are not supported. |
+| `ews_sendmail` | EWS | `to` (required), `cc`, `subject` (required), `body`, `bodyHTML` — see [POST /ews/sendmail](#post-ewssendmail). Sent as the authenticated EWS user or `EWSMAILBOX`; `bcc` and attachments are not supported. |
 | `gmail_sendmail` | Gmail | `to`/`cc`/`bcc` (at least one), `subject` (required), `body`, `bodyHTML`, `priority` — see [POST /gmail/sendmail](#post-gmailsendmail). Sent as the configured mailbox; attachments are not supported. |
 | `list_backends` | — | none; reports which backends are configured and available |
 
@@ -499,7 +499,7 @@ For Claude Code you can register the same command with `claude mcp add gomailtes
 - [docs/INTEGRATION_TESTS.md](../INTEGRATION_TESTS.md) — end-to-end loops such as send via SMTP/MS Graph and verify delivery with Gmail
 - [docs/protocols/smtp.md](smtp.md) — SMTP CLI usage and flags
 - [docs/protocols/msgraph.md](msgraph.md) — Microsoft Graph CLI usage and flags
-- [SECURITY.md](../../SECURITY.md) — Security policy
+- [SECURITY.md](../../.github/SECURITY.md) — Security policy
 - [BUILD.md](../BUILD.md) — Build instructions
 
                           ..ooOO END OOoo..

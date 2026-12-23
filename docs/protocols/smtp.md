@@ -294,7 +294,7 @@ View captured emails at [http://localhost:8025](http://localhost:8025).
 ## Related Documentation
 
 - [BUILD.md](../BUILD.md) — Build instructions
-- [SECURITY.md](../../SECURITY.md) — Security policy
+- [SECURITY.md](../../.github/SECURITY.md) — Security policy
 - [TROUBLESHOOTING.md](../TROUBLESHOOTING.md) — Common issues
 
                           ..ooOO END OOoo..

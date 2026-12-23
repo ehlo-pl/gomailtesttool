@@ -233,7 +233,7 @@ chmod +x .git/hooks/pre-commit
 
 - [INTEGRATION_TESTS.md](INTEGRATION_TESTS.md) — Integration test guide
 - [BUILD.md](BUILD.md) — Build instructions
-- [docs/protocols/](docs/protocols/) — Per-protocol documentation
-- [docs/protocols/ews.md](docs/protocols/ews.md) — EWS documentation
+- [docs/protocols/](protocols/) — Per-protocol documentation
+- [docs/protocols/ews.md](protocols/ews.md) — EWS documentation
 
                           ..ooOO END OOoo..

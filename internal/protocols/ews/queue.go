@@ -17,10 +17,15 @@ import (
 	"github.com/ehlo-pl/gomailtesttool/internal/queue"
 )
 
-// Route names the server and the user that config sends as. Queued messages
-// are delivered only by a worker with the same route.
+// Route names the server and the user that config sends as, and the mailbox if
+// that is another one. Queued messages are delivered only by a worker with the
+// same route.
 func Route(config *Config) string {
-	return strings.ToLower("ews:" + config.Username + "@" + net.JoinHostPort(config.Host, strconv.Itoa(config.Port)))
+	route := "ews:" + config.Username + "@" + net.JoinHostPort(config.Host, strconv.Itoa(config.Port))
+	if mailbox := config.impersonated(); mailbox != "" {
+		route += "/" + mailbox
+	}
+	return strings.ToLower(route)
 }
 
 // BuildQueued renders the message of config as an EWS CreateItem request.
@@ -30,10 +35,14 @@ func BuildQueued(config *Config, slogLogger *slog.Logger) (*queue.Message, error
 	if err != nil {
 		return nil, err
 	}
+	from := config.Username
+	if mailbox := config.impersonated(); mailbox != "" {
+		from = mailbox
+	}
 	return &queue.Message{
 		Backend: queue.BackendEWS,
 		Route:   Route(config),
-		From:    config.Username,
+		From:    from,
 		To:      append(append([]string{}, config.To...), config.Cc...),
 		Subject: config.Subject,
 		Raw:     []byte(body),
@@ -111,6 +120,18 @@ func isResponseError(err error) bool {
 	return errors.As(err, &reply)
 }
 
+// impersonationCodes are the EWS response codes for a refused impersonation.
+var impersonationCodes = []string{"ErrorImpersonateUserDenied", "ErrorImpersonationDenied", "ErrorImpersonationFailed"}
+
+func impersonationRefused(body []byte) bool {
+	for _, code := range impersonationCodes {
+		if bytes.Contains(body, []byte(code)) {
+			return true
+		}
+	}
+	return false
+}
+
 var backOffPattern = regexp.MustCompile(`Name="BackOffMilliseconds"[^>]*>\s*(\d+)\s*<`)
 
 // temporaryCodes are EWS response codes after which the same request can
@@ -134,6 +155,9 @@ func replyVerdict(err error, body []byte, fallback send.Verdict) send.Verdict {
 			v.RetryAfter = time.Duration(ms) * time.Millisecond
 		}
 		return v
+	}
+	if impersonationRefused(body) {
+		return send.Verdict{Disposition: send.Refused}
 	}
 	for _, code := range temporaryCodes {
 		if has(code) {

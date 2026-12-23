@@ -243,6 +243,6 @@ Operations are logged to `%TEMP%\_jmaptool_{action}_{date}.csv`.
 
 - [BUILD.md](../BUILD.md) — Build instructions
 - [docs/protocols/imap.md](imap.md) — IMAP tool
-- [SECURITY.md](../../SECURITY.md) — Security policy
+- [SECURITY.md](../../.github/SECURITY.md) — Security policy
 
                           ..ooOO END OOoo..

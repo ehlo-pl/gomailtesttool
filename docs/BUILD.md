@@ -238,9 +238,9 @@ go mod download
 
 ## Additional Resources
 
-- [README.md](README.md) — Overview and quick start
-- [docs/protocols/](docs/protocols/) — Per-protocol documentation
-- [SECURITY.md](SECURITY.md) — Security best practices
+- [README.md](../README.md) — Overview and quick start
+- [docs/protocols/](protocols/) — Per-protocol documentation
+- [SECURITY.md](../.github/SECURITY.md) — Security best practices
 - [RELEASE.md](RELEASE.md) — Release and versioning policy
 
                           ..ooOO END OOoo..

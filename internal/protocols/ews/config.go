@@ -39,7 +39,10 @@ type Config struct {
 	AccessToken string // OAuth2 Bearer token
 	AuthMethod  string // NTLM, Basic, Bearer, auto
 	Domain      string // AD domain for NTLM (can be extracted from DOMAIN\user)
-	Mailbox     string // Target mailbox for impersonation (optional)
+	Mailbox     string // Mailbox to act as, by impersonation (optional)
+	// MailboxIsHint: Mailbox only names the mailbox of the credentials, and helps
+	// Exchange to route the requests. Set by library callers.
+	MailboxIsHint bool
 
 	// Email composition (sendmail)
 	To                    []string
@@ -162,7 +165,7 @@ func RegisterPersistentFlags(cmd *cobra.Command) {
 	f.String("accesstoken", "", "OAuth2 Bearer token (env: EWSACCESSTOKEN)")
 	f.String("authmethod", "auto", "Auth method: NTLM, Basic, Bearer, auto (env: EWSAUTHMETHOD)")
 	f.String("domain", "", "AD domain for NTLM (optional, can be embedded in username as DOMAIN\\user) (env: EWSDOMAIN)")
-	f.String("mailbox", "", "Target mailbox SMTP address for impersonation (optional) (env: EWSMAILBOX)")
+	f.String("mailbox", "", "SMTP address of the mailbox to act as; the account needs the ApplicationImpersonation role unless it is its own mailbox. For freebusy: the mailbox to check (env: EWSMAILBOX)")
 
 	// TLS
 	f.Bool("skipverify", false, "Skip TLS certificate verification — use for self-signed certs (env: EWSSKIPVERIFY)")
@@ -554,6 +557,12 @@ func validateConfiguration(config *Config) error {
 	if config.Action == ActionFindTimeSlot {
 		if config.Duration < 5 || config.Duration > 480 {
 			return fmt.Errorf("invalid --duration: %d (must be 5-480 minutes)", config.Duration)
+		}
+	}
+
+	if config.Action != ActionFreeBusy {
+		if err := validateImpersonation(config); err != nil {
+			return err
 		}
 	}
 
