@@ -13,6 +13,7 @@ import (
 	"github.com/ehlo-pl/gomailtesttool/internal/common/template"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/validation"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/wikicontent"
+	"github.com/ehlo-pl/gomailtesttool/internal/queue"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -57,8 +58,8 @@ type Config struct {
 	MessageIDSuffix   string   // Optional domain to use after @ in the generated Message-ID
 
 	// Persistent queue (sendmail)
-	Queue   bool   // Store the message in the queue instead of sending it
-	QueueDB string // Queue database file; empty means the default location
+	Queue    queue.SendOptions // sendmail: when to store the message in the persistent queue
+	Prepared *queue.Message    // Runtime state: send this message, already built from the other fields
 
 	// Runtime state filled by resolveTemplate for an .eml --template (not flags)
 	RawMessage   []byte // Rendered EML message injected verbatim into DATA
@@ -218,6 +219,7 @@ func BindEnvs(v *viper.Viper) {
 		"messageidsuffix":   "SMTPMESSAGEIDSUFFIX",
 		"queue":             "SMTPQUEUE",
 		"queue-db":          "GOMAILTEST_QUEUE_DB",
+		"queue-max-age":     "GOMAILTEST_QUEUE_MAX_AGE",
 	}
 	for key, env := range bindings {
 		_ = v.BindEnv(key, env)
@@ -345,8 +347,7 @@ func ConfigFromViper(v *viper.Viper) *Config {
 		OutputFormat:      outputFormat,
 		LogFormat:         logFormat,
 		RateLimit:         v.GetFloat64("ratelimit"),
-		Queue:             v.GetBool("queue"),
-		QueueDB:           v.GetString("queue-db"),
+		Queue:             queue.SendOptionsFrom(v),
 	}
 }
 

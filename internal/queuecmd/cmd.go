@@ -9,9 +9,9 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/ehlo-pl/gomailtesttool/internal/backends"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/bootstrap"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
-	"github.com/ehlo-pl/gomailtesttool/internal/protocols/smtp"
 	"github.com/ehlo-pl/gomailtesttool/internal/queue"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -22,7 +22,7 @@ func NewCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "queue",
 		Short: "Deliver and manage queued messages",
-		Long: `Deliver and manage the messages stored by 'gomailtest smtp sendmail --queue' and
+		Long: `Deliver and manage the messages stored by 'gomailtest <protocol> sendmail --queue' and
 'gomailtest serve --queue'. All of them must use the same --queue-db.`,
 	}
 	RegisterDBFlag(cmd)
@@ -58,38 +58,39 @@ func newRunCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "run",
 		Short: "Deliver queued messages until interrupted",
-		Long: `Deliver queued messages through the SMTP server given by the SMTP* environment
-variables or the "smtp" section of --config, the same settings that 'gomailtest serve' uses.
+		Long: `Deliver queued messages through every configured mail server or API. Settings come from
+the SMTP*, MSGRAPH*, EWS*, GMAIL* and JMAP* environment variables or the "smtp", "msgraph",
+"ews", "gmail" and "jmap" sections of --config, the same settings that 'gomailtest serve' uses.
 
-Only messages queued for that server (same host and port) are delivered. It is not needed
-while 'gomailtest serve --queue' runs with the same database and server, but does no harm.`,
+Only messages queued for those servers and accounts are delivered. It is not needed while
+'gomailtest serve --queue' runs with the same database and settings, but does no harm.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return withStore(cmd, func(ctx context.Context, v *viper.Viper, store *queue.Store) error {
-				smtpConfig, err := LoadSMTPConfig(v.GetString("config"))
+				log := logger.SetupLogger(false, "INFO")
+				set, err := backends.Load(ctx, v.GetString("config"), log, func(p backends.Problem) {
+					if !p.Unset {
+						log.Warn("Queued messages of this backend are not delivered: "+p.Reason, "backend", p.Backend, "error", p.Err)
+					}
+				})
 				if err != nil {
 					return err
 				}
-				if smtpConfig.Host == "" {
-					return errors.New("SMTP server not configured (set SMTPHOST and related env vars, or the smtp section of --config)")
-				}
-				log := logger.SetupLogger(smtpConfig.VerboseMode, smtpConfig.LogLevel)
 				results := OpenResultLog(log)
 				if results != nil {
 					defer func() { _ = results.Close() }()
 				}
-				pool, err := NewPool(v, store, smtpConfig, v.GetBool("drain"), results, log)
+				workers, err := NewWorkers(v, store, set, WorkerOptions{Drain: v.GetBool("drain")}, results, log)
 				if err != nil {
 					return err
 				}
-				log.Info("Delivering queued messages", "route", smtp.Route(smtpConfig), "workers", v.GetInt("queue-workers"))
-				pool.Run(ctx)
+				workers.Run(ctx)
 				return nil
 			})
 		},
 	}
 	RegisterWorkerFlags(cmd)
-	cmd.Flags().Bool("drain", false, "Exit when no message for this server is left, including those waiting for a retry")
+	cmd.Flags().Bool("drain", false, "Exit when no message for these servers and accounts is left, including those waiting for a retry")
 	return cmd
 }
 
@@ -115,7 +116,17 @@ func newListCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				return printList(cmd.OutOrStdout(), messages, stats)
+				if err := printList(cmd.OutOrStdout(), messages, stats); err != nil {
+					return err
+				}
+				pauses, err := store.Pauses(ctx)
+				if err != nil {
+					return err
+				}
+				for _, p := range pauses {
+					_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Paused: %s, next try %s: %s\n", p.Route, stamp(p.Until), plain(p.Reason))
+				}
+				return nil
 			})
 		},
 	}
@@ -175,6 +186,9 @@ func newShowCmd() *cobra.Command {
 				line("Subject", m.Subject)
 				line("Message-ID", m.MessageID)
 				line("Created", stamp(m.CreatedAt))
+				if m.State == queue.StateQueued && !m.ExpiresAt.IsZero() {
+					line("Gives up", stamp(m.ExpiresAt))
+				}
 				if m.State == queue.StateQueued {
 					line("Next attempt", stamp(m.NextAttemptAt))
 				}
@@ -192,7 +206,7 @@ func newShowCmd() *cobra.Command {
 func newRetryCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "retry <id>",
-		Short: "Queue a failed message again, or send a waiting one now",
+		Short: "Queue a failed message again, or send a waiting one now, even if its server is paused",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return withStore(cmd, func(ctx context.Context, _ *viper.Viper, store *queue.Store) error {

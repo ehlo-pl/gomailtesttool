@@ -14,6 +14,7 @@ import (
 	"github.com/ehlo-pl/gomailtesttool/internal/common/email"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	mimebuilder "github.com/ehlo-pl/gomailtesttool/internal/common/mime"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/send"
 	tmpl "github.com/ehlo-pl/gomailtesttool/internal/common/template"
 )
 
@@ -115,28 +116,9 @@ func sendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 		fmt.Printf("Sending mail via EWS at https://%s:%d%s...\n\n", config.Host, config.Port, config.EWSPath)
 	}
 
-	if csvLogger != nil {
-		if shouldWrite, _ := csvLogger.ShouldWriteHeader(); shouldWrite {
-			_ = csvLogger.WriteHeader([]string{
-				"Action", "Status", "Server", "Port", "Username",
-				"To", "Subject", "Response_Time_ms", "Error",
-			})
-		}
-	}
-
 	toStr := strings.Join(config.To, "; ")
-
 	writeRow := func(status string, elapsed int64, errStr string) {
-		if csvLogger == nil {
-			return
-		}
-		if logErr := csvLogger.WriteRow([]string{
-			config.Action, status, config.Host,
-			fmt.Sprintf("%d", config.Port), config.Username,
-			toStr, config.Subject, fmt.Sprintf("%d", elapsed), errStr,
-		}); logErr != nil {
-			logger.LogError(slogLogger, "Failed to write CSV row", "error", logErr)
-		}
+		writeSendMailRow(config, csvLogger, slogLogger, status, elapsed, errStr)
 	}
 
 	ewsClient, err := NewEWSClient(config)
@@ -145,64 +127,11 @@ func sendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 		return err
 	}
 
-	// Build XML for recipients.
-	toXML := buildRecipientsXML(config.To)
-	ccXML := buildRecipientsXML(config.Cc)
-
-	// Load attachments.
-	onSkip := func(path string, err error) {
-		logger.LogWarn(slogLogger, "Skipping attachment", "path", path, "error", err)
-	}
-	attachments, err := email.LoadAttachments(config.AttachmentFiles, onSkip)
+	soapBody, err := composeCreateItem(config, slogLogger)
 	if err != nil {
 		writeRow("FAILURE", 0, err.Error())
 		return err
 	}
-	inlineAttachments, err := email.LoadInlineAttachments(config.InlineAttachmentFiles, onSkip)
-	if err != nil {
-		writeRow("FAILURE", 0, err.Error())
-		return err
-	}
-	attachmentsXML := buildAttachmentsXML(append(attachments, inlineAttachments...))
-	customHeaders, err := email.ParseHeaders(config.Headers)
-	if err != nil {
-		writeRow("FAILURE", 0, err.Error())
-		return err
-	}
-	messageID := ""
-	if config.MessageID != "" || config.MessageIDSuffix != "" {
-		messageID, err = mimebuilder.ResolveMessageID(config.MessageID, config.MessageIDSuffix, mimebuilder.GenerateMessageID(config.Host, "ewstool"))
-		if err != nil {
-			writeRow("FAILURE", 0, err.Error())
-			return err
-		}
-	}
-	headersXML := buildHeadersXML(messageID, customHeaders)
-
-	// Determine body type and content.
-	bodyType := "Text"
-	bodyContent := config.Body
-	if config.BodyHTML != "" {
-		bodyType = "HTML"
-		bodyContent = config.BodyHTML
-	}
-
-	tpl := createItemSOAPBodySendOnlyFmt
-	switch {
-	case draft:
-		tpl = createItemSOAPBodySaveOnlyDraftFmt
-	case config.SaveToSent:
-		tpl = createItemSOAPBodySaveToSentFmt
-	}
-	soapBody := fmt.Sprintf(tpl,
-		xmlEscape(config.Subject),
-		bodyType,
-		xmlEscape(bodyContent),
-		headersXML,
-		attachmentsXML,
-		toXML,
-		ccXML,
-	)
 
 	start := time.Now()
 	respBytes, err := ewsClient.SendSOAP(ctx, soapBody)
@@ -212,7 +141,7 @@ func sendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 		fmt.Printf("✗ CreateItem failed: %s\n", err)
 		writeRow("FAILURE", elapsed, err.Error())
 		logger.LogError(slogLogger, "sendmail failed", "error", err)
-		return err
+		return judgeRequestError(err)
 	}
 
 	var envelope createItemResponseEnvelope
@@ -227,7 +156,7 @@ func sendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 		errMsg := fmt.Sprintf("EWS error: %s — %s", msg.ResponseCode, msg.MessageText)
 		fmt.Printf("✗ %s\n", errMsg)
 		writeRow("FAILURE", elapsed, errMsg)
-		return errors.New(errMsg)
+		return send.WithVerdict(errors.New(errMsg), replyVerdict(errors.New(errMsg), respBytes, send.Verdict{Disposition: send.Permanent}))
 	}
 
 	if draft {
@@ -241,6 +170,88 @@ func sendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 	writeRow("SUCCESS", elapsed, "")
 	logger.LogInfo(slogLogger, config.Action+" completed", "to", toStr, "subject", config.Subject, "elapsed_ms", elapsed)
 	return nil
+}
+
+// writeSendMailRow writes the result log row of a sendmail or draft action.
+func writeSendMailRow(config *Config, csvLogger logger.Logger, slogLogger *slog.Logger, status string, elapsed int64, errStr string) {
+	if csvLogger == nil {
+		return
+	}
+	if shouldWrite, _ := csvLogger.ShouldWriteHeader(); shouldWrite {
+		_ = csvLogger.WriteHeader([]string{
+			"Action", "Status", "Server", "Port", "Username",
+			"To", "Subject", "Response_Time_ms", "Error",
+		})
+	}
+	if logErr := csvLogger.WriteRow([]string{
+		config.Action, status, config.Host,
+		fmt.Sprintf("%d", config.Port), config.Username,
+		strings.Join(config.To, "; "), config.Subject, fmt.Sprintf("%d", elapsed), errStr,
+	}); logErr != nil {
+		logger.LogError(slogLogger, "Failed to write CSV row", "error", logErr)
+	}
+}
+
+// composeCreateItem returns the CreateItem request for config. It reads the
+// attachments.
+func composeCreateItem(config *Config, slogLogger *slog.Logger) (string, error) {
+	if config.Prepared != nil {
+		return string(config.Prepared.Raw), nil
+	}
+	// Build XML for recipients.
+	toXML := buildRecipientsXML(config.To)
+	ccXML := buildRecipientsXML(config.Cc)
+
+	// Load attachments.
+	onSkip := func(path string, err error) {
+		logger.LogWarn(slogLogger, "Skipping attachment", "path", path, "error", err)
+	}
+	attachments, err := email.LoadAttachments(config.AttachmentFiles, onSkip)
+	if err != nil {
+		return "", err
+	}
+	inlineAttachments, err := email.LoadInlineAttachments(config.InlineAttachmentFiles, onSkip)
+	if err != nil {
+		return "", err
+	}
+	attachmentsXML := buildAttachmentsXML(append(attachments, inlineAttachments...))
+	customHeaders, err := email.ParseHeaders(config.Headers)
+	if err != nil {
+		return "", err
+	}
+	messageID := ""
+	if config.MessageID != "" || config.MessageIDSuffix != "" {
+		messageID, err = mimebuilder.ResolveMessageID(config.MessageID, config.MessageIDSuffix, mimebuilder.GenerateMessageID(config.Host, "ewstool"))
+		if err != nil {
+			return "", err
+		}
+	}
+	headersXML := buildHeadersXML(messageID, customHeaders)
+
+	// Determine body type and content.
+	bodyType := "Text"
+	bodyContent := config.Body
+	if config.BodyHTML != "" {
+		bodyType = "HTML"
+		bodyContent = config.BodyHTML
+	}
+
+	tpl := createItemSOAPBodySendOnlyFmt
+	switch {
+	case config.Action == ActionSaveDraft:
+		tpl = createItemSOAPBodySaveOnlyDraftFmt
+	case config.SaveToSent:
+		tpl = createItemSOAPBodySaveToSentFmt
+	}
+	return fmt.Sprintf(tpl,
+		xmlEscape(config.Subject),
+		bodyType,
+		xmlEscape(bodyContent),
+		headersXML,
+		attachmentsXML,
+		toXML,
+		ccXML,
+	), nil
 }
 
 // buildHeadersXML builds the <t:InternetMessageHeaders> block: X-Message-ID

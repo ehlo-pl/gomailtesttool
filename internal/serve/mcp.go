@@ -48,7 +48,7 @@ func (s *Server) newMCPServer() *mcp.Server {
 	if s.queue != nil {
 		mcp.AddTool(srv, &mcp.Tool{
 			Name:        "queue_status",
-			Description: "Show the delivery state of a message queued by smtp_sendmail, or the totals of the queue when no id is given.",
+			Description: "Show the delivery state of a message queued by a sendmail tool, or the totals of the queue when no id is given.",
 		}, s.mcpQueueStatus)
 	}
 
@@ -60,46 +60,24 @@ func (s *Server) newMCPServer() *mcp.Server {
 	return srv
 }
 
-// mcpSMTPSendMail is the smtp_sendmail tool handler. It reuses sendSMTP and maps
-// a classified send failure to an error tool result. CSV logging is disabled
-// (nil) for MCP calls: in stdio mode the logger's "Logging to:" stdout banner
-// would corrupt the JSON-RPC channel, and the send core tolerates nil.
+// mcpSMTPSendMail is the smtp_sendmail tool handler.
 func (s *Server) mcpSMTPSendMail(ctx context.Context, _ *mcp.CallToolRequest, req smtpSendRequest) (*mcp.CallToolResult, any, error) {
-	if s.queue != nil {
-		id, se := s.enqueueSMTP(ctx, req)
-		if se != nil {
-			return toolError(se.msg), nil, nil
-		}
-		return toolText("Email queued for delivery via SMTP, id " + id + ". Use queue_status with this id to check the delivery."), nil, nil
-	}
-	if se := s.sendSMTP(ctx, req, nil); se != nil {
-		return toolError(se.msg), nil, nil
-	}
-	return toolText("Email sent via SMTP."), nil, nil
+	return s.mcpRespond(ctx, s.smtpOutgoing(req))
 }
 
 // mcpMsgraphSendMail is the msgraph_sendmail tool handler.
 func (s *Server) mcpMsgraphSendMail(ctx context.Context, _ *mcp.CallToolRequest, req msgraphSendRequest) (*mcp.CallToolResult, any, error) {
-	if se := s.sendMsgraph(ctx, req, nil); se != nil {
-		return toolError(se.msg), nil, nil
-	}
-	return toolText("Email sent via Microsoft Graph."), nil, nil
+	return s.mcpRespond(ctx, s.msgraphOutgoing(req))
 }
 
 // mcpEWSSendMail is the ews_sendmail tool handler.
 func (s *Server) mcpEWSSendMail(ctx context.Context, _ *mcp.CallToolRequest, req ewsSendRequest) (*mcp.CallToolResult, any, error) {
-	if se := s.sendEWS(ctx, req, nil); se != nil {
-		return toolError(se.msg), nil, nil
-	}
-	return toolText("Email sent via EWS."), nil, nil
+	return s.mcpRespond(ctx, s.ewsOutgoing(req))
 }
 
 // mcpGmailSendMail is the gmail_sendmail tool handler.
 func (s *Server) mcpGmailSendMail(ctx context.Context, _ *mcp.CallToolRequest, req gmailSendRequest) (*mcp.CallToolResult, any, error) {
-	if se := s.sendGmail(ctx, req, nil); se != nil {
-		return toolError(se.msg), nil, nil
-	}
-	return toolText("Email sent via Gmail."), nil, nil
+	return s.mcpRespond(ctx, s.gmailOutgoing(req))
 }
 
 // mcpListBackends is the list_backends tool handler. It takes no arguments.

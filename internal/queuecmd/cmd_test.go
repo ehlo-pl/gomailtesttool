@@ -28,11 +28,12 @@ func TestManageCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = store.Close() }()
-	id, err := store.Enqueue(t.Context(), &queue.Message{Route: "mail.test:25", From: "a@test", To: []string{"b@test"},
-		Subject: "bad\x1b[31m", Raw: []byte("x")}, 0)
-	if err != nil {
+	m := &queue.Message{Route: "mail.test:25", From: "a@test", To: []string{"b@test"},
+		Subject: "bad\x1b[31m", Raw: []byte("x")}
+	if _, err := store.Enqueue(t.Context(), m, queue.EnqueueOptions{}); err != nil {
 		t.Fatal(err)
 	}
+	id := m.ID
 
 	for _, args := range [][]string{{"list"}, {"list", "--state", "queued"}, {"show", id}, {"retry", id}} {
 		out, err := run(t, args...)
@@ -48,8 +49,10 @@ func TestManageCommands(t *testing.T) {
 			t.Errorf("%v was accepted", args)
 		}
 	}
-	t.Setenv("SMTPHOST", "")
-	if _, err := run(t, "run"); err == nil || !strings.Contains(err.Error(), "SMTPHOST") {
+	for _, env := range []string{"SMTPHOST", "MSGRAPHTENANTID", "EWSHOST", "GMAILCREDENTIALS", "GMAILBEARERTOKEN", "GMAILOAUTH", "JMAPHOST"} {
+		t.Setenv(env, "")
+	}
+	if _, err := run(t, "run"); err == nil || !strings.Contains(err.Error(), "no mail server configured") {
 		t.Errorf("run without a server: %v", err)
 	}
 }

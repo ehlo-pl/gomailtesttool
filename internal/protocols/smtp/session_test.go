@@ -137,9 +137,11 @@ func TestSessionSender_Refusals(t *testing.T) {
 		connections        int32 // after a second, successful message
 	}{
 		{"recipient refused", "RCPT", "550 no such user", send.Permanent, 1},
-		{"greylisted", "RCPT", "451 try later", send.Temporary, 1},
+		{"greylisted", "RCPT", "451 try later", send.Deferred, 1},
+		{"mailbox full", "RCPT", "452 4.2.2 mailbox full", send.Deferred, 1},
+		{"server full", "MAIL", "452 4.3.1 insufficient system resources", send.Overloaded, 1},
 		{"content refused", ".", "554 spam", send.Permanent, 1},
-		{"server closing", "MAIL", "421 bye", send.Temporary, 2},
+		{"server closing", "MAIL", "421 bye", send.Overloaded, 2},
 		{"connection lost before confirmation", ".", "close", send.Temporary, 2},
 	}
 	for _, tt := range tests {
@@ -152,7 +154,7 @@ func TestSessionSender_Refusals(t *testing.T) {
 			})
 			s := newSession(t, cfg)
 			_, err := s.Send(t.Context(), testMessage)
-			if err == nil || ClassifySendError(err) != tt.want {
+			if err == nil || ClassifySendError(err).Disposition != tt.want {
 				t.Fatalf("err = %v, disposition %v, want %v", err, ClassifySendError(err), tt.want)
 			}
 			if _, err := s.Send(t.Context(), testMessage); err != nil {
@@ -176,7 +178,7 @@ func TestSessionSender_SetupFailures(t *testing.T) {
 		cfg.Username, cfg.Password, cfg.NoStartTLS = "u", "p", true
 		_, err := newSession(t, cfg).Send(t.Context(), testMessage)
 		var reply *textproto.Error
-		if !errors.As(err, &reply) || reply.Code != 535 || ClassifySendError(err) != send.Setup {
+		if !errors.As(err, &reply) || reply.Code != 535 || ClassifySendError(err).Disposition != send.Setup {
 			t.Fatalf("err = %v, want 535 as a setup failure", err)
 		}
 	})
@@ -188,8 +190,8 @@ func TestSessionSender_SetupFailures(t *testing.T) {
 		cfg := NewConfig()
 		cfg.Host, cfg.Port = "127.0.0.1", ln.Addr().(*net.TCPAddr).Port
 		_ = ln.Close()
-		if _, err := newSession(t, cfg).Send(t.Context(), testMessage); ClassifySendError(err) != send.Setup {
-			t.Fatalf("err = %v, want a setup failure", err)
+		if _, err := newSession(t, cfg).Send(t.Context(), testMessage); ClassifySendError(err).Disposition != send.Unreachable {
+			t.Fatalf("err = %v, want no connection", err)
 		}
 	})
 }
@@ -212,7 +214,7 @@ func TestSenders_SilentServer(t *testing.T) {
 			begun := time.Now()
 			_, err := s.Send(ctx, testMessage)
 			cancel()
-			if !errors.Is(err, context.DeadlineExceeded) || ClassifySendError(err) != send.Temporary {
+			if !errors.Is(err, context.DeadlineExceeded) || ClassifySendError(err).Disposition != send.Temporary {
 				t.Errorf("%s, silent after %s: err = %v", name, verb, err)
 			}
 			if d := time.Since(begun); d > 5*time.Second {

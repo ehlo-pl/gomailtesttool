@@ -9,6 +9,7 @@ import (
 	"github.com/ehlo-pl/gomailtesttool/internal/common/email"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	mimebuilder "github.com/ehlo-pl/gomailtesttool/internal/common/mime"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/send"
 	tmpl "github.com/ehlo-pl/gomailtesttool/internal/common/template"
 	"github.com/ehlo-pl/gomailtesttool/internal/jmap/protocol"
 )
@@ -78,18 +79,8 @@ func resolveTemplate(config *Config, slogLogger *slog.Logger) error {
 func sendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slogLogger *slog.Logger) error {
 	fmt.Printf("Sending mail via JMAP at %s...\n\n", config.Host)
 
-	columns := []string{"Action", "Status", "Server", "To", "Subject", "Error"}
-	if shouldWrite, _ := csvLogger.ShouldWriteHeader(); shouldWrite {
-		if err := csvLogger.WriteHeader(columns); err != nil {
-			logger.LogError(slogLogger, "Failed to write CSV header", "error", err)
-		}
-	}
-
 	writeRow := func(status, errStr string) {
-		_ = csvLogger.WriteRow([]string{
-			config.Action, status, config.Host,
-			strings.Join(config.To, "; "), config.Subject, errStr,
-		})
+		writeSendMailRow(config, csvLogger, slogLogger, status, errStr)
 	}
 
 	client := NewJMAPClient(config)
@@ -98,18 +89,10 @@ func sendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 	if err != nil {
 		logger.LogError(slogLogger, "JMAP discovery failed", "error", err)
 		writeRow("FAILURE", err.Error())
-		return fmt.Errorf("JMAP discovery failed: %w", err)
+		return send.WithVerdict(fmt.Errorf("JMAP discovery failed: %w", err), send.BeforeTransfer(err))
 	}
 
-	// Determine the sender: an .eml --template's From header wins, then the
-	// username, then the first To address as a placeholder.
-	mailFrom := config.From
-	if mailFrom == "" {
-		mailFrom = config.Username
-	}
-	if mailFrom == "" && len(config.To) > 0 {
-		mailFrom = config.To[0]
-	}
+	mailFrom := senderAddress(config)
 	if mailFrom == "" {
 		writeRow("FAILURE", "no sender address available")
 		return fmt.Errorf("no sender address available: provide --username or a From header in the template")
@@ -122,7 +105,7 @@ func sendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 	if err != nil {
 		logger.LogError(slogLogger, "Failed to retrieve mailboxes", "error", err)
 		writeRow("FAILURE", err.Error())
-		return fmt.Errorf("failed to retrieve mailboxes: %w", err)
+		return send.WithVerdict(fmt.Errorf("failed to retrieve mailboxes: %w", err), send.BeforeTransfer(err))
 	}
 	mailboxIds, sentMailboxId, err := selectSendMailboxes(mailboxes, config.SaveToSent)
 	if err != nil {
@@ -138,7 +121,7 @@ func sendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 	if err != nil {
 		logger.LogError(slogLogger, "Failed to retrieve identities", "error", err)
 		writeRow("FAILURE", err.Error())
-		return fmt.Errorf("failed to retrieve identities: %w", err)
+		return send.WithVerdict(fmt.Errorf("failed to retrieve identities: %w", err), send.BeforeTransfer(err))
 	}
 	identity, err := selectIdentity(identities, mailFrom)
 	if err != nil {
@@ -147,18 +130,7 @@ func sendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 	}
 	logger.LogDebug(slogLogger, "Using JMAP identity", "identity_id", identity.Id, "identity_email", identity.Email)
 
-	toAddrs := make([]protocol.EmailAddress, 0, len(config.To))
-	for _, addr := range config.To {
-		toAddrs = append(toAddrs, protocol.EmailAddress{Email: addr})
-	}
-	ccAddrs := make([]protocol.EmailAddress, 0, len(config.Cc))
-	for _, addr := range config.Cc {
-		ccAddrs = append(ccAddrs, protocol.EmailAddress{Email: addr})
-	}
-	bccAddrs := make([]protocol.EmailAddress, 0, len(config.Bcc))
-	for _, addr := range config.Bcc {
-		bccAddrs = append(bccAddrs, protocol.EmailAddress{Email: addr})
-	}
+	toAddrs, ccAddrs, bccAddrs := toEmailAddresses(config.To), toEmailAddresses(config.Cc), toEmailAddresses(config.Bcc)
 
 	// The SMTP envelope must list every recipient, including Cc and Bcc.
 	envelopeRcpts := make([]protocol.EmailAddress, 0, len(toAddrs)+len(ccAddrs)+len(bccAddrs))
@@ -183,15 +155,7 @@ func sendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 	}
 
 	// Load and upload attachments.
-	onSkip := func(path string, err error) {
-		logger.LogWarn(slogLogger, "Skipping attachment", "path", path, "error", err)
-	}
-	regularAtts, err := email.LoadAttachments(config.AttachmentFiles, onSkip)
-	if err != nil {
-		writeRow("FAILURE", err.Error())
-		return err
-	}
-	inlineAtts, err := email.LoadInlineAttachments(config.InlineAttachmentFiles, onSkip)
+	regularAtts, inlineAtts, err := loadAttachments(config, slogLogger)
 	if err != nil {
 		writeRow("FAILURE", err.Error())
 		return err
@@ -203,21 +167,10 @@ func sendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 			writeRow("FAILURE", resolveErr.Error())
 			return resolveErr
 		}
-		rawMessage, buildErr := mimebuilder.Build(mimebuilder.Message{
-			From:        mailFrom,
-			To:          config.To,
-			Cc:          config.Cc,
-			Subject:     config.Subject,
-			TextBody:    config.Body,
-			HTMLBody:    config.BodyHTML,
-			Attachments: regularAtts,
-			Inline:      inlineAtts,
-			MessageID:   messageID,
-			Headers:     customHeaders,
-		})
+		rawMessage, buildErr := composeMessage(config, mailFrom, messageID, customHeaders, regularAtts, inlineAtts)
 		if buildErr != nil {
 			writeRow("FAILURE", buildErr.Error())
-			return fmt.Errorf("failed to build RFC 5322 message: %w", buildErr)
+			return buildErr
 		}
 		if err := client.SendRawEmail(ctx, rawMessage, mailboxIds, identity.Id, mailFrom, envelopeRcpts, sentMailboxId); err != nil {
 			logger.LogError(slogLogger, "Failed to send mail", "error", err)
@@ -287,6 +240,76 @@ func sendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 	writeRow("SUCCESS", "")
 	logger.LogInfo(slogLogger, "sendmail completed", "to", strings.Join(config.To, ", "), "subject", config.Subject)
 	return nil
+}
+
+// writeSendMailRow writes the result log row of a sendmail action.
+func writeSendMailRow(config *Config, csvLogger logger.Logger, slogLogger *slog.Logger, status, errStr string) {
+	if csvLogger == nil {
+		return
+	}
+	if shouldWrite, _ := csvLogger.ShouldWriteHeader(); shouldWrite {
+		if err := csvLogger.WriteHeader([]string{"Action", "Status", "Server", "To", "Subject", "Error"}); err != nil {
+			logger.LogError(slogLogger, "Failed to write CSV header", "error", err)
+		}
+	}
+	_ = csvLogger.WriteRow([]string{
+		config.Action, status, config.Host,
+		strings.Join(config.To, "; "), config.Subject, errStr,
+	})
+}
+
+// senderAddress returns the sender: an .eml --template's From header wins, then
+// the username, then the first To address as a placeholder.
+func senderAddress(config *Config) string {
+	switch {
+	case config.From != "":
+		return config.From
+	case config.Username != "":
+		return config.Username
+	case len(config.To) > 0:
+		return config.To[0]
+	}
+	return ""
+}
+
+func toEmailAddresses(list []string) []protocol.EmailAddress {
+	addrs := make([]protocol.EmailAddress, 0, len(list))
+	for _, addr := range list {
+		addrs = append(addrs, protocol.EmailAddress{Email: addr})
+	}
+	return addrs
+}
+
+func loadAttachments(config *Config, slogLogger *slog.Logger) (regular, inline []email.Attachment, err error) {
+	onSkip := func(path string, err error) {
+		logger.LogWarn(slogLogger, "Skipping attachment", "path", path, "error", err)
+	}
+	if regular, err = email.LoadAttachments(config.AttachmentFiles, onSkip); err != nil {
+		return nil, nil, err
+	}
+	inline, err = email.LoadInlineAttachments(config.InlineAttachmentFiles, onSkip)
+	return regular, inline, err
+}
+
+// composeMessage builds the complete RFC 5322 message. Bcc recipients are only
+// part of the envelope.
+func composeMessage(config *Config, mailFrom, messageID string, headers []email.Header, regular, inline []email.Attachment) ([]byte, error) {
+	raw, err := mimebuilder.Build(mimebuilder.Message{
+		From:        mailFrom,
+		To:          config.To,
+		Cc:          config.Cc,
+		Subject:     config.Subject,
+		TextBody:    config.Body,
+		HTMLBody:    config.BodyHTML,
+		Attachments: regular,
+		Inline:      inline,
+		MessageID:   messageID,
+		Headers:     headers,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to build RFC 5322 message: %w", err)
+	}
+	return raw, nil
 }
 
 // selectSendMailboxes chooses where the outgoing message is created and where

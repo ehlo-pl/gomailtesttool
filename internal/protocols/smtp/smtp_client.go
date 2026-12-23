@@ -180,7 +180,7 @@ func (c *SMTPClient) Connect(ctx context.Context) error {
 
 	if !resp.IsSuccess() {
 		_ = c.conn.Close()
-		return fmt.Errorf("unexpected banner response: %d %s", resp.Code, resp.Message)
+		return fmt.Errorf("unexpected banner response: %w", &textproto.Error{Code: resp.Code, Msg: resp.Message})
 	}
 
 	c.banner = resp.Message
@@ -220,7 +220,7 @@ func (c *SMTPClient) EHLO(hostname string) (protocol.Capabilities, error) {
 	c.debugLogResponse(resp)
 
 	if !resp.IsSuccess() {
-		return nil, fmt.Errorf("EHLO failed: %d %s", resp.Code, resp.Message)
+		return nil, fmt.Errorf("EHLO failed: %w", &textproto.Error{Code: resp.Code, Msg: resp.Message})
 	}
 
 	// Parse capabilities
@@ -256,7 +256,7 @@ func (c *SMTPClient) StartTLS(tlsConfig *tls.Config) (*tls.ConnectionState, erro
 	c.debugLogResponse(resp)
 
 	if resp.Code != 220 {
-		return nil, fmt.Errorf("STARTTLS failed: %d %s", resp.Code, resp.Message)
+		return nil, fmt.Errorf("STARTTLS failed: %w", &textproto.Error{Code: resp.Code, Msg: resp.Message})
 	}
 
 	// Perform TLS handshake

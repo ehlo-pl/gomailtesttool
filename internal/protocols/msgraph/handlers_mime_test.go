@@ -16,15 +16,11 @@ import (
 
 func TestBuildMIMERequest(t *testing.T) {
 	const message = "From: sender@example.com\r\nTo: recipient@example.com\r\nSubject: Test\r\n\r\nBody\r\n"
-	path := filepath.Join(t.TempDir(), "message.eml")
-	if err := os.WriteFile(path, []byte(message), 0600); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
 	adapter := &testMIMERequestAdapter{baseURL: "https://graph.microsoft.com/v1.0/"}
 
-	request, err := buildMIMERequest(adapter, "sender@example.com", path)
+	request, err := buildMIMERequestFromBytes(adapter, "sender@example.com", []byte(message))
 	if err != nil {
-		t.Fatalf("buildMIMERequest() error = %v", err)
+		t.Fatalf("buildMIMERequestFromBytes() error = %v", err)
 	}
 	if request.Method != abstractions.POST {
 		t.Errorf("Method = %v, want POST", request.Method)
@@ -150,9 +146,9 @@ func TestValidateConfiguration_MIMEBase64(t *testing.T) {
 }
 
 func TestBuildMIMERequestRejectsUnreadablePath(t *testing.T) {
-	_, err := buildMIMERequest(&testMIMERequestAdapter{baseURL: "https://graph.microsoft.com/v1.0"}, "sender@example.com", "/no/such/message.eml")
+	_, err := BuildQueued(&Config{Mailbox: "sender@example.com", MIMEBase64: "/no/such/message.eml"})
 	if err == nil || !strings.Contains(err.Error(), "failed to read MIME message file") {
-		t.Fatalf("buildMIMERequest() error = %v, want read error", err)
+		t.Fatalf("BuildQueued() error = %v, want read error", err)
 	}
 }
 

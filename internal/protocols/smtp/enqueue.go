@@ -9,17 +9,16 @@ import (
 
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	mimebuilder "github.com/ehlo-pl/gomailtesttool/internal/common/mime"
-	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 	"github.com/ehlo-pl/gomailtesttool/internal/queue"
 )
-
-// statusQueued is the result log status of a message put in the queue.
-const statusQueued = "QUEUED"
 
 // composeMessage returns the complete message for config and its Message-ID.
 // An .eml --template already provides the message (config.RawMessage); its
 // Message-ID is replaced only if --messageid or --messageidsuffix is set.
 func composeMessage(config *Config, slogLogger *slog.Logger) (data []byte, messageID string, err error) {
+	if config.Prepared != nil {
+		return config.Prepared.Raw, config.Prepared.MessageID, nil
+	}
 	if config.RawMessage != nil && config.MessageID == "" && config.MessageIDSuffix == "" {
 		return config.RawMessage, config.RawMessageID, nil
 	}
@@ -70,8 +69,11 @@ func BuildQueued(config *Config, slogLogger *slog.Logger) (*queue.Message, error
 
 // validateQueue checks the options that --queue does not support.
 func validateQueue(config *Config) error {
-	if config.Queue && config.UseMX {
-		return errors.New("cannot use both --queue and --use-mx: a queued message needs a fixed server (--host)")
+	if err := config.Queue.Validate(); err != nil {
+		return err
+	}
+	if config.Queue.Mode == queue.ModeAlways && config.UseMX {
+		return errors.New("cannot use both --queue=always and --use-mx: a queued message needs a fixed server (--host)")
 	}
 	return nil
 }
@@ -81,9 +83,12 @@ func enqueueMail(ctx context.Context, config *Config, csvLogger logger.Logger, s
 	if err := writeSMTPCSVHeader(csvLogger, sendMailColumns); err != nil {
 		logger.LogError(slogLogger, "Failed to write CSV header", "error", err)
 	}
-	id, message, err := storeMail(ctx, config, slogLogger)
+	message, err := BuildQueued(config, slogLogger)
+	if err == nil {
+		err = queue.Submit(ctx, config.Queue, message)
+	}
 
-	status, messageID, errText := statusQueued, "", ""
+	status, messageID, errText := queue.StatusQueued, "", ""
 	if err != nil {
 		status, errText = "FAILURE", err.Error()
 	} else {
@@ -105,28 +110,19 @@ func enqueueMail(ctx context.Context, config *Config, csvLogger logger.Logger, s
 	}); logErr != nil {
 		logger.LogError(slogLogger, "Failed to write CSV row", "error", logErr)
 	}
-	if err != nil {
-		return err
-	}
-
-	fmt.Printf("✓ Message queued for %s\n", message.Route)
-	fmt.Printf("  Queue ID:   %s\n", id)
-	fmt.Printf("  Message-ID: <%s>\n", messageID)
-	fmt.Println("\nIt is delivered by 'gomailtest serve --queue' or 'gomailtest queue run' using the same server.")
-	quiet.Row(id)
-	return nil
+	return err
 }
 
-func storeMail(ctx context.Context, config *Config, slogLogger *slog.Logger) (string, *queue.Message, error) {
-	message, err := BuildQueued(config, slogLogger)
-	if err != nil {
-		return "", nil, err
+// sendOrQueue sends the message, and queues it if it was not accepted because
+// of a temporary problem.
+func sendOrQueue(ctx context.Context, config *Config, csvLogger logger.Logger, slogLogger *slog.Logger) error {
+	if config.UseMX { // the queue needs a fixed server
+		return SendMail(ctx, config, csvLogger, slogLogger)
 	}
-	store, err := queue.Open(ctx, config.QueueDB)
-	if err != nil {
-		return "", nil, err
-	}
-	defer func() { _ = store.Close() }()
-	id, err := store.Enqueue(ctx, message, 0)
-	return id, message, err
+	return queue.SendOrQueue(ctx, config.Queue, func() (*queue.Message, error) { return BuildQueued(config, slogLogger) }, csvLogger, slogLogger,
+		func(m *queue.Message, csv logger.Logger) error {
+			cfg := *config
+			cfg.Prepared = m
+			return SendMail(ctx, &cfg, csv, slogLogger)
+		})
 }

@@ -21,11 +21,14 @@ import (
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	mimebuilder "github.com/ehlo-pl/gomailtesttool/internal/common/mime"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/send"
 	tmpl "github.com/ehlo-pl/gomailtesttool/internal/common/template"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/timeslot"
 	abstractions "github.com/microsoft/kiota-abstractions-go"
+	nethttplibrary "github.com/microsoft/kiota-http-go"
 	msgraphsdk "github.com/microsoftgraph/msgraph-sdk-go"
 	"github.com/microsoftgraph/msgraph-sdk-go/models"
+	"github.com/microsoftgraph/msgraph-sdk-go/models/odataerrors"
 	"github.com/microsoftgraph/msgraph-sdk-go/users"
 )
 
@@ -269,16 +272,23 @@ func buildMessage(to, cc, bcc []string, subject, textContent, htmlContent string
 	return message, nil
 }
 
-func buildMIMERequest(adapter abstractions.RequestAdapter, senderMailbox, path string) (*abstractions.RequestInformation, error) {
-	message, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read MIME message file: %w", err)
-	}
-	return buildMIMERequestFromBytes(adapter, senderMailbox, message)
-}
-
 // buildMIMERequestFromBytes builds the base64 MIME POST /users/{mailbox}/sendMail request.
 func buildMIMERequestFromBytes(adapter abstractions.RequestAdapter, senderMailbox string, message []byte) (*abstractions.RequestInformation, error) {
+	request, err := newSendMailRequest(adapter, senderMailbox)
+	if err != nil {
+		return nil, err
+	}
+	request.Headers.Add("Content-Type", "text/plain")
+	request.Content = []byte(base64.StdEncoding.EncodeToString(message))
+	return request, nil
+}
+
+// sendMailErrors makes the SDK decode the error code and message of a refused
+// request.
+var sendMailErrors = abstractions.ErrorMappings{"XXX": odataerrors.CreateODataErrorFromDiscriminatorValue}
+
+// newSendMailRequest returns a POST /users/{mailbox}/sendMail request without content.
+func newSendMailRequest(adapter abstractions.RequestAdapter, senderMailbox string) (*abstractions.RequestInformation, error) {
 	endpoint := strings.TrimRight(adapter.GetBaseUrl(), "/") + "/users/" + url.PathEscape(senderMailbox) + "/sendMail"
 	requestURL, err := url.Parse(endpoint)
 	if err != nil {
@@ -287,9 +297,14 @@ func buildMIMERequestFromBytes(adapter abstractions.RequestAdapter, senderMailbo
 	request := abstractions.NewRequestInformation()
 	request.Method = abstractions.POST
 	request.SetUri(*requestURL)
-	request.Headers.Add("Content-Type", "text/plain")
-	request.Content = []byte(base64.StdEncoding.EncodeToString(message))
 	return request, nil
+}
+
+func newSendMailBody(message models.Messageable, saveToSent bool) *users.ItemSendMailPostRequestBody {
+	body := users.NewItemSendMailPostRequestBody()
+	body.SetMessage(message)
+	body.SetSaveToSentItems(&saveToSent)
+	return body
 }
 
 // SendEmail sends an email via the Microsoft Graph API.
@@ -297,38 +312,27 @@ func buildMIMERequestFromBytes(adapter abstractions.RequestAdapter, senderMailbo
 func SendEmail(ctx context.Context, client *msgraphsdk.GraphServiceClient, senderMailbox string, to, cc, bcc []string, subject, textContent, htmlContent string, attachmentPaths []string, config *Config, logger logger.Logger) (retErr error) {
 	rlog := newResultLog(logger, ActionSendMail)
 	defer func() { rlog.Fail(retErr, senderMailbox) }()
-	var requestBody *users.ItemSendMailPostRequestBody
-	var mimeRequest *abstractions.RequestInformation
-	var err error
-	if config.MIMEBase64 != "" {
-		mimeRequest, err = buildMIMERequest(client.GetAdapter(), senderMailbox, config.MIMEBase64)
-		if err != nil {
+	prepared := config.Prepared
+	if prepared == nil {
+		cfg := *config
+		cfg.Mailbox, cfg.To, cfg.Cc, cfg.Bcc = senderMailbox, to, cc, bcc
+		cfg.Subject, cfg.Body, cfg.BodyHTML, cfg.AttachmentFiles = subject, textContent, htmlContent, attachmentPaths
+		var err error
+		if prepared, err = BuildQueued(&cfg); err != nil {
 			return err
 		}
-	} else {
-		message, buildErr := buildMessage(to, cc, bcc, subject, textContent, htmlContent, attachmentPaths, config)
-		if buildErr != nil {
-			return fmt.Errorf("invalid Message-ID: %w", buildErr)
-		}
-		requestBody = users.NewItemSendMailPostRequestBody()
-		requestBody.SetMessage(message)
-		saveToSentItems := config.SaveToSent
-		requestBody.SetSaveToSentItems(&saveToSentItems)
 	}
-
-	var sentMessageID string
-	responseOption := abstractions.NewRequestHandlerOption()
-	responseOption.SetResponseHandler(func(response interface{}, _ abstractions.ErrorMappings) (interface{}, error) {
-		if httpResponse, ok := response.(*http.Response); ok && httpResponse != nil {
-			sentMessageID = extractSendMailMessageID(httpResponse.Header)
-		}
-		return nil, nil
-	})
-	if mimeRequest != nil {
-		mimeRequest.AddRequestOptions([]abstractions.RequestOption{responseOption})
+	request, err := newStoredRequest(client.GetAdapter(), senderMailbox, prepared.Raw)
+	if err != nil {
+		return err
 	}
-	requestConfig := &users.ItemSendMailRequestBuilderPostRequestConfiguration{
-		Options: []abstractions.RequestOption{responseOption},
+	// Not a response handler: with one, the SDK would skip its check for HTTP
+	// errors and a refused message would look like a sent one.
+	responseOption := nethttplibrary.NewHeadersInspectionOptions()
+	responseOption.InspectResponseHeaders = true
+	request.AddRequestOptions([]abstractions.RequestOption{responseOption})
+	if config.Prepared != nil {
+		request.AddRequestOptions([]abstractions.RequestOption{leaveThrottlingToQueue})
 	}
 
 	logVerbose(config.VerboseMode, "Calling Graph API: POST /users/%s/sendMail", senderMailbox)
@@ -337,18 +341,14 @@ func SendEmail(ctx context.Context, client *msgraphsdk.GraphServiceClient, sende
 	} else {
 		logVerbose(config.VerboseMode, "Email details - To: %v, CC: %v, BCC: %v", to, cc, bcc)
 	}
-	if mimeRequest != nil {
-		err = client.GetAdapter().SendNoContent(ctx, mimeRequest, nil)
-	} else {
-		err = client.Users().ByUserId(senderMailbox).SendMail().Post(ctx, requestBody, requestConfig)
-	}
+	err = client.GetAdapter().SendNoContent(ctx, request, sendMailErrors)
 
 	status := StatusSuccess
 	attachmentCount := len(attachmentPaths) + len(config.InlineAttachmentFiles)
 	var returnErr error
 	if err != nil {
 		// Enrich error with rate limit and service error details
-		enrichedErr := enrichGraphAPIError(err, logger, "sendEmail")
+		enrichedErr := send.WithVerdict(enrichGraphAPIError(err, logger, "sendEmail"), graphVerdict(err))
 		log.Printf("Error sending mail: %v", enrichedErr)
 		status = fmt.Sprintf("%s: %v", StatusError, enrichedErr)
 		returnErr = enrichedErr
@@ -363,7 +363,7 @@ func SendEmail(ctx context.Context, client *msgraphsdk.GraphServiceClient, sende
 		} else {
 			fmt.Println("Message format: base64 MIME")
 		}
-		if sentMessageID != "" {
+		if sentMessageID := extractSendMailMessageID(responseHeaders(responseOption.GetResponseHeaders())); sentMessageID != "" {
 			fmt.Printf("Message ID: %s\n", sentMessageID)
 		}
 		if config.MIMEBase64 != "" {
@@ -397,6 +397,16 @@ func SendEmail(ctx context.Context, client *msgraphsdk.GraphServiceClient, sende
 	}
 
 	return returnErr
+}
+
+func responseHeaders(headers *abstractions.ResponseHeaders) http.Header {
+	out := http.Header{}
+	for _, key := range headers.ListKeys() {
+		for _, value := range headers.Get(key) {
+			out.Add(key, value)
+		}
+	}
+	return out
 }
 
 func extractSendMailMessageID(headers http.Header) string {

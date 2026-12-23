@@ -14,6 +14,7 @@ import (
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	mimebuilder "github.com/ehlo-pl/gomailtesttool/internal/common/mime"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/security"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/send"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/template"
 	tlsutil "github.com/ehlo-pl/gomailtesttool/internal/common/tls"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/validation"
@@ -29,8 +30,22 @@ var sendMailColumns = []string{
 	"Error",
 }
 
-// SendMail performs end-to-end email sending test.
+// SendMail performs end-to-end email sending test. Errors carry a
+// send.Verdict.
 func SendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slogLogger *slog.Logger) error {
+	composed := false // from then on, an error is no longer about the session
+	err := sendMail(ctx, config, csvLogger, slogLogger, &composed)
+	if err == nil {
+		return nil
+	}
+	err = contextError(ctx, err)
+	if !composed {
+		return send.WithVerdict(err, ClassifySendError(&SetupError{err}))
+	}
+	return send.WithVerdict(err, ClassifySendError(err))
+}
+
+func sendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slogLogger *slog.Logger, composed *bool) error {
 	if config.SMTPS {
 		if config.ConnectAddress != "" {
 			fmt.Printf("Sending test email via %s:%d (SMTPS) (connecting via %s)...\n\n", config.Host, config.Port, config.ConnectAddress)
@@ -92,6 +107,8 @@ func SendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 		return err
 	}
 	defer func() { _ = client.Close() }()
+	stop := client.abortOnDone(ctx)
+	defer stop()
 
 	if config.SMTPS {
 		if config.ConnectAddress != "" {
@@ -254,6 +271,7 @@ func SendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 		fmt.Println("✓ Authentication successful")
 	}
 
+	*composed = true
 	messageData, messageID, err := composeMessage(config, slogLogger)
 	if err != nil {
 		logger.LogError(slogLogger, "Failed to build email message", "error", err)
@@ -265,7 +283,7 @@ func SendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 		}); logErr != nil {
 			logger.LogError(slogLogger, "Failed to write CSV row", "error", logErr)
 		}
-		return err
+		return &messageError{err}
 	}
 
 	// Send email. The SMTP envelope (RCPT TO) includes To, Cc, and Bcc

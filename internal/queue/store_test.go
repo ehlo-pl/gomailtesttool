@@ -26,12 +26,16 @@ func newStore(t *testing.T) *Store { return openTest(t, filepath.Join(t.TempDir(
 
 func add(t *testing.T, s *Store, route, subject string) string {
 	t.Helper()
-	id, err := s.Enqueue(t.Context(), &Message{Backend: BackendSMTP, Route: route, From: "a@test", To: []string{"b@test", "c@test"},
-		Subject: subject, MessageID: subject + "@test", Raw: []byte("Subject: " + subject + "\r\n\r\nx")}, 0)
-	if err != nil {
+	m := testMessage(route, subject)
+	if _, err := s.Enqueue(t.Context(), m, EnqueueOptions{MaxAge: time.Hour}); err != nil {
 		t.Fatal(err)
 	}
-	return id
+	return m.ID
+}
+
+func testMessage(route, subject string) *Message {
+	return &Message{Backend: BackendSMTP, Route: route, From: "a@test", To: []string{"b@test", "c@test"},
+		Subject: subject, MessageID: subject + "@test", Raw: []byte("Subject: " + subject + "\r\n\r\nx")}
 }
 
 func claim(t *testing.T, s *Store) *Message {
@@ -142,14 +146,15 @@ func TestRetryReleaseFailRequeueExpirePurge(t *testing.T) {
 	if m := get(t, s, id); m.State != StateFailed || m.Attempts != 2 || !hasRaw(t, s, id) {
 		t.Fatalf("failed: %+v", m)
 	}
-	now = now.Add(time.Hour)
+	now = now.Add(2 * time.Hour)
 	if _, err := s.Requeue(ctx, id); err != nil {
 		t.Fatal(err)
 	}
-	if gone, err := s.Expire(ctx, testRoute, now.Add(-time.Minute)); err != nil || len(gone) != 0 {
+	if gone, err := s.Expire(ctx); err != nil || len(gone) != 0 {
 		t.Fatalf("requeued message expired by its old age: %v %v", gone, err)
 	}
-	gone, err := s.Expire(ctx, testRoute, now.Add(time.Minute))
+	now = now.Add(time.Hour)
+	gone, err := s.Expire(ctx)
 	if err != nil || len(gone) != 1 || gone[0].LastError != "expired; last error: 550" {
 		t.Fatalf("expire: %+v %v", gone, err)
 	}
@@ -166,7 +171,7 @@ func TestEnqueueLimitAndStats(t *testing.T) {
 	s := newStore(t)
 	add(t, s, testRoute, "one")
 	add(t, s, "other.test:25", "two")
-	_, err := s.Enqueue(t.Context(), &Message{Route: testRoute, From: "a", To: []string{"b"}, Raw: []byte("x")}, 2)
+	_, err := s.Enqueue(t.Context(), &Message{Route: testRoute, From: "a", To: []string{"b"}, Raw: []byte("x")}, EnqueueOptions{Limit: 2})
 	if !errors.Is(err, ErrFull) {
 		t.Fatalf("err = %v, want ErrFull", err)
 	}

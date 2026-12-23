@@ -37,7 +37,7 @@ gomailtest serve [--port 8080] [--listen 127.0.0.1]
 | `--api-key` | `SERVE_API_KEY` | — | **Required.** Prefer `SERVE_API_KEY` to avoid exposing the key in command-line arguments; otherwise, value expected in the `X-API-Key` request header |
 | `--port` | `SERVE_PORT` | `8080` | HTTP listen port |
 | `--listen` | `SERVE_LISTEN` | `127.0.0.1` | Bind address (e.g., `0.0.0.0` to listen on all interfaces) |
-| `--queue` | `SERVE_QUEUE` | `false` | Store SMTP messages in a persistent queue and deliver them in the background; see [Message queue](../queue.md) for this and the other `--queue-*` flags |
+| `--queue` | `SERVE_QUEUE` | `auto` | `auto`: queue a message that the mail server could not accept for a temporary reason; `always`: queue every message; `off`: never. See [Message queue](../queue.md) for this and the other `--queue-*` flags |
 
 If you use `--api-key`, be aware that process-inspection tools may expose its value.
 
@@ -111,8 +111,8 @@ Missing or incorrect keys return `401 Unauthorized`:
 | `POST` | `/msgraph/sendmail` | Yes | Send email via Microsoft Graph |
 | `POST` | `/ews/sendmail` | Yes | Send email via EWS (on-premises Exchange / Exchange Online EWS) |
 | `POST` | `/gmail/sendmail` | Yes | Send email via the Gmail API (Google Workspace) |
-| `GET` | `/queue` | Yes | Queue totals (with `--queue`) |
-| `GET` | `/queue/{id}` | Yes | Delivery state of one queued message (with `--queue`) |
+| `GET` | `/queue` | Yes | Queue totals, paused servers and recent failures |
+| `GET` | `/queue/{id}` | Yes | Delivery state of one stored message |
 | `POST` | `/mcp` | Yes | MCP (Streamable HTTP) endpoint exposing the sendmail tools; enabled by default (see [MCP](#mcp-model-context-protocol)) |
 
 ### GET /health
@@ -208,24 +208,6 @@ curl -X POST http://localhost:8080/smtp/sendmail \
 | `SMTPSMTPS` | Use implicit TLS on port 465 (`true`/`false`) |
 | `SMTPSKIPVERIFY` | Skip TLS certificate verification (`true`/`false`) |
 | `SMTPPROXY` | HTTP/HTTPS/SOCKS5 proxy URL |
-
-### Queued delivery
-
-With `serve --queue`, `POST /smtp/sendmail` returns `202 Accepted` as soon as the message is stored on disk. The request is validated as usual. `503` means that the queue is full or cannot be written.
-
-```json
-{"status":"queued","id":"k3vq0example"}
-```
-
-`GET /queue/{id}` then reports the delivery (`404` if the ID is unknown):
-
-```json
-{"id":"k3vq0example","state":"sent","attempts":1,"messageId":"...","created":"2026-12-23T10:00:00Z","finished":"2026-12-23T10:00:00Z","response":"2.0.0 Ok"}
-```
-
-`GET /queue` returns the totals: `{"queued":0,"sending":0,"sent":1,"failed":0,"oldestQueuedSeconds":0}`.
-
-The other backends still send at once. See [Message queue](../queue.md) for retries, limits and stored data.
 
 ### POST /msgraph/sendmail
 
@@ -380,6 +362,34 @@ curl -X POST http://localhost:8080/gmail/sendmail \
 | `GMAILSCOPE` | Scope override (default `gmail.send`) |
 | `GMAILPROXY` | HTTP/HTTPS proxy URL |
 | `GMAILMAXRETRIES` / `GMAILRETRYDELAY` | Retry settings for 429/5xx responses |
+
+## Queued Delivery
+
+By default (`--queue=auto`) a message is sent at once, and the answer is `200`. If the mail server certainly did not accept it because of a temporary problem (overloaded, throttled, not reachable), the message is stored on disk, **unencrypted**, and delivered later. The answer is then `202 Accepted`. With `--queue=always` that is the answer to every request; with `--queue=off` such a request fails with `500`.
+
+If the queue cannot be used, `auto` logs a warning and only sends directly, while `always` refuses to start. `503` in reply to a message means that the queue is full or cannot be written.
+
+```json
+{"status":"queued","id":"k3vq0example","reason":"MAIL FROM failed: 452 \"4.3.1 Insufficient system resources\""}
+```
+
+`GET /queue/{id}` then reports the delivery (`404` if the ID is unknown):
+
+```json
+{"id":"k3vq0example","state":"sent","attempts":1,"messageId":"...","created":"2026-12-23T10:00:00Z","finished":"2026-12-23T10:00:00Z","response":"2.0.0 Ok"}
+```
+
+`GET /queue` returns the totals and what needs attention:
+
+```json
+{"queued":2,"sending":0,"sent":1,"failed":0,"oldestQueuedSeconds":40,"pausedRoutes":[{"route":"smtp.example.com:25","reason":"...","nextTry":"2026-12-23T10:01:00Z"}],"recentFailures":[],"lastWorkerActivity":"2026-12-23T10:00:30Z"}
+```
+
+`GET /health` contains `"queue":"ok"`, `"paused"` or `"stalled"` unless `--queue=off`.
+
+To repeat a request without sending the message twice, use the `Idempotency-Key` header; see [Repeated requests](../queue.md#repeated-requests).
+
+See [Message queue](../queue.md) for retries, limits and stored data.
 
 ## Response Format
 

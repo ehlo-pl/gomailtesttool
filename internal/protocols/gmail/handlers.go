@@ -18,6 +18,7 @@ import (
 	"github.com/ehlo-pl/gomailtesttool/internal/common/export"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	mimebuilder "github.com/ehlo-pl/gomailtesttool/internal/common/mime"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/send"
 	tmpl "github.com/ehlo-pl/gomailtesttool/internal/common/template"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/timeslot"
 )
@@ -28,16 +29,17 @@ const (
 	StatusError   = "Error"
 )
 
-// buildRawMessage builds the RFC 5322 message and returns it base64url-encoded
-// for the Gmail API's Raw field. An .eml --template bypasses the message builder:
-// the rendered EML (config.RawEML) is used verbatim. Shared by the send and
-// draft paths.
-func buildRawMessage(config *Config) (string, error) {
+// composeMessage builds the RFC 5322 message. An .eml --template bypasses the
+// message builder: the rendered EML (config.RawEML) is used verbatim.
+func composeMessage(config *Config) ([]byte, error) {
+	if config.Prepared != nil {
+		return config.Prepared.Raw, nil
+	}
 	raw := config.RawEML
 	if raw == nil {
 		customHeaders, err := email.ParseHeaders(config.Headers)
 		if err != nil {
-			return "", fmt.Errorf("invalid headers: %w", err)
+			return nil, fmt.Errorf("invalid headers: %w", err)
 		}
 
 		onSkip := func(path string, loadErr error) {
@@ -45,11 +47,11 @@ func buildRawMessage(config *Config) (string, error) {
 		}
 		attachments, err := email.LoadAttachments(config.AttachmentFiles, onSkip)
 		if err != nil {
-			return "", fmt.Errorf("attachments: %w", err)
+			return nil, fmt.Errorf("attachments: %w", err)
 		}
 		inline, err := email.LoadInlineAttachments(config.InlineAttachmentFiles, onSkip)
 		if err != nil {
-			return "", fmt.Errorf("inline attachments: %w", err)
+			return nil, fmt.Errorf("inline attachments: %w", err)
 		}
 
 		// Unlike SMTP, Gmail derives recipients from the message headers, so Bcc
@@ -70,10 +72,19 @@ func buildRawMessage(config *Config) (string, error) {
 			HostID:           hostFromEmail(config.Mailbox),
 		})
 		if err != nil {
-			return "", fmt.Errorf("failed to build message: %w", err)
+			return nil, fmt.Errorf("failed to build message: %w", err)
 		}
 	}
+	return raw, nil
+}
 
+// buildRawMessage returns the message base64url-encoded for the Gmail API's Raw
+// field. Shared by the send and draft paths.
+func buildRawMessage(config *Config) (string, error) {
+	raw, err := composeMessage(config)
+	if err != nil {
+		return "", err
+	}
 	// Gmail requires the message base64url-encoded into Raw; the SDK does not
 	// encode it for you (standard base64 silently fails).
 	return base64.URLEncoding.EncodeToString(raw), nil
@@ -106,7 +117,7 @@ func SendEmail(ctx context.Context, svc *gmailapi.Service, config *Config, csv l
 	status := StatusSuccess
 	var returnErr error
 	if err != nil {
-		enriched := enrichGmailAPIError(err, "sendmail")
+		enriched := send.WithVerdict(enrichGmailAPIError(err, "sendmail"), gmailVerdict(err))
 		log.Printf("Error sending mail: %v", enriched)
 		status = fmt.Sprintf("%s: %v", StatusError, enriched)
 		returnErr = enriched

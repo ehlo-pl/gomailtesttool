@@ -16,14 +16,14 @@ var (
 	errSetup = errors.New("connection refused")
 )
 
-func classify(err error) send.Disposition {
+func classify(err error) send.Verdict {
 	switch {
 	case errors.Is(err, errPerm):
-		return send.Permanent
+		return send.Verdict{Disposition: send.Permanent}
 	case errors.Is(err, errSetup):
-		return send.Setup
+		return send.Verdict{Disposition: send.Unreachable, RetryAfter: 2 * time.Second}
 	}
-	return send.Temporary
+	return send.Verdict{Disposition: send.Deferred, RetryAfter: 2 * time.Minute}
 }
 
 type fakeSender struct {
@@ -63,7 +63,7 @@ func (f *fakeSender) Close() error { return nil }
 func start(t *testing.T, s *Store, f *fakeSender, change func(*PoolOptions)) (*Pool, <-chan Event, func()) {
 	t.Helper()
 	events := make(chan Event, 100)
-	o := PoolOptions{Store: s, Route: testRoute, Workers: 1, MaxAge: time.Hour, NewSender: f.open, Classify: classify,
+	o := PoolOptions{Store: s, Route: testRoute, Workers: 1, NewSender: f.open, Classify: classify,
 		OnEvent: func(e Event) { events <- e }}
 	if change != nil {
 		change(&o)
@@ -141,7 +141,7 @@ func TestPoolTemporaryAndPermanentFailure(t *testing.T) {
 		t.Fatalf("event %+v", e)
 	}
 	m := get(t, s, first)
-	if wait := time.Until(m.NextAttemptAt); m.State != StateQueued || m.Attempts != 1 || wait < 3*time.Second || wait > 5*time.Second {
+	if wait := time.Until(m.NextAttemptAt); m.State != StateQueued || m.Attempts != 1 || wait < 115*time.Second || wait > 2*time.Minute {
 		t.Fatalf("deferred: %+v", m)
 	}
 	if m := get(t, s, second); m.State != StateFailed || m.LastError != errPerm.Error() {
@@ -159,9 +159,13 @@ func TestPoolSetupFailureCostsNoAttempt(t *testing.T) {
 		}
 		return nil
 	}}
+	begun := time.Now()
 	_, events, _ := start(t, s, f, nil)
 	if e := next(t, events); e.Status != EventSent || e.Attempts != 1 {
 		t.Fatalf("event %+v", e)
+	}
+	if d := time.Since(begun); d < 2*time.Second {
+		t.Fatalf("resumed after %v, the server asked for 2 s", d)
 	}
 	if f.opened != 2 {
 		t.Fatalf("sender opened %d times, want a new one after the failure", f.opened)
@@ -223,11 +227,18 @@ func TestPoolDrain(t *testing.T) {
 	}
 }
 
-func TestRetryDelay(t *testing.T) {
-	t.Parallel()
-	for attempt, want := range map[int]time.Duration{0: 5 * time.Second, 1: 5 * time.Second, 2: 30 * time.Second, 5: 30 * time.Minute, 99: 30 * time.Minute} {
+func TestDelays(t *testing.T) {
+	for attempt, want := range map[int]time.Duration{0: time.Minute, 1: time.Minute, 2: 2 * time.Minute, 6: 32 * time.Minute, 7: 64 * time.Minute, 99: 64 * time.Minute} {
 		if got := retryDelay(attempt); got != want {
 			t.Errorf("retryDelay(%d) = %v, want %v", attempt, got, want)
 		}
+	}
+	for range 100 {
+		if d := wait(time.Minute, 0); d < time.Minute || d > 66*time.Second {
+			t.Fatalf("wait = %v", d)
+		}
+	}
+	if d := wait(time.Minute, 5*time.Hour); d != maxRetryAfter {
+		t.Errorf("wait with a long Retry-After = %v", d)
 	}
 }

@@ -14,6 +14,7 @@ import (
 	tmpl "github.com/ehlo-pl/gomailtesttool/internal/common/template"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/validation"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/wikicontent"
+	"github.com/ehlo-pl/gomailtesttool/internal/queue"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -21,6 +22,9 @@ import (
 // Config holds all application configuration including command-line flags,
 // environment variables, and runtime state.
 type Config struct {
+	Queue    queue.SendOptions // sendmail: when to store the message in the persistent queue
+	Prepared *queue.Message    // Runtime state: send this message, already built from the other fields
+
 	// Core configuration
 	ShowVersion bool   // Display version information and exit
 	TenantID    string // Azure AD Tenant ID (GUID format)
@@ -250,6 +254,9 @@ func BindEnvs(v *viper.Viper) {
 		"count":              "MSGRAPHCOUNT",
 		"header":             "MSGRAPHHEADER",
 		"save-to-sent":       "MSGRAPHSAVETOSENT",
+		"queue":              "MSGRAPHQUEUE",
+		"queue-db":           "GOMAILTEST_QUEUE_DB",
+		"queue-max-age":      "GOMAILTEST_QUEUE_MAX_AGE",
 		"event-id":           "MSGRAPHEVENTID",
 		"response":           "MSGRAPHRESPONSE",
 		"comment":            "MSGRAPHCOMMENT",
@@ -348,6 +355,7 @@ func ConfigFromViper(v *viper.Viper) *Config {
 		TemplateVars:          v.GetStringSlice("template-vars"),
 		MIMEBase64:            v.GetString("mimebase64"),
 		SaveToSent:            v.GetBool("save-to-sent"),
+		Queue:                 queue.SendOptionsFrom(v),
 		InviteSubject:         v.GetString("invite-subject"),
 		StartTime:             v.GetString("start"),
 		EndTime:               v.GetString("end"),
@@ -393,24 +401,35 @@ func parseStringSlice(s string) stringSlice {
 
 // validateConfiguration validates all required configuration fields
 func validateConfiguration(config *Config) error {
+	if config.Action == ActionSendMail {
+		if err := config.Queue.Validate(); err != nil {
+			return err
+		}
+	}
 	if config.BodySource != "" {
 		if err := wikicontent.ValidateBodySource(config.BodySource); err != nil {
 			return err
 		}
 	}
 
-	if err := validateGUID(config.TenantID, "Tenant ID"); err != nil {
-		return err
-	}
-	if err := validateGUID(config.ClientID, "Client ID"); err != nil {
-		return err
+	// Storing a message in the queue needs no credentials.
+	queueing := config.Action == ActionSendMail && config.Queue.Mode == queue.ModeAlways
+	if !queueing {
+		if err := validateGUID(config.TenantID, "Tenant ID"); err != nil {
+			return err
+		}
+		if err := validateGUID(config.ClientID, "Client ID"); err != nil {
+			return err
+		}
 	}
 	if err := validateEmail(config.Mailbox); err != nil {
 		return fmt.Errorf("invalid mailbox: %w", err)
 	}
 
-	if err := validateAuthConfiguration(config); err != nil {
-		return err
+	if !queueing {
+		if err := validateAuthConfiguration(config); err != nil {
+			return err
+		}
 	}
 
 	if (config.Action == ActionSendMail || config.Action == ActionSaveDraft) &&

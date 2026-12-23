@@ -187,17 +187,31 @@ in the order provided). The default full build keeps the name `gomailtest`.
 ## Binary Size Optimization
 
 The build is optimized for size and reproducibility:
-- **Current size:** ~47.46 MB (stripped + trimpath)
-- **Unstripped size:** ~69 MB (for comparison)
+- **Current size:** ~55 MB (stripped + trimpath)
+- **Unstripped size:** ~80 MB (for comparison)
 - **Size reduction:** ~31% via stripping debug symbols
 
-For detailed analysis, see [BINARY_OPTIMIZATION_REPORT.md](BINARY_OPTIMIZATION_REPORT.md).
+Sizes of the release variants, version 4.3.19, Windows amd64, `-trimpath -ldflags="-s -w"` (1 MB = 1,000,000 bytes; other platforms differ somewhat):
+
+| Build | Tags | Size |
+|-------|------|------|
+| Full | none | 55.2 MB |
+| Exchange | `custom,ews,msgraph` | 54.1 MB |
+| SMTP, POP3, IMAP, JMAP | `custom,smtp,pop3,imap,jmap` | 30.1 MB |
+| Gmail | `custom,gmail` | 29.5 MB |
+
+Leaving out `msgraph` saves the most, about 25 MB. The [message queue](queue.md) added about 5 MB in 4.3.19 (the full build was 50.4 MB before), mostly for the SQLite driver, which is part of every variant.
+
+> **Check the size after changing Microsoft Graph code.** A type that holds a `*msgraphsdk.GraphServiceClient` and is used through an interface can make the linker keep every method of the Graph SDK. That once made the full build 137 MB. Hold `abstractions.RequestAdapter` instead, as `queueSender` in `internal/protocols/msgraph/queue.go` does.
+
+For an earlier detailed analysis, see [BINARY_OPTIMIZATION_REPORT.md](../cr-results/BINARY_OPTIMIZATION_REPORT.md).
 
 ### Why These Sizes?
 
 The tool integrates 8 email protocols (SMTP, IMAP, POP3, JMAP, Gmail API, Microsoft Graph, EWS) plus cloud SDKs:
 - Microsoft Graph SDK + Azure SDK: ~12-18% of binary
 - Google APIs + gRPC: ~10-15% of binary
+- SQLite driver (message queue): ~7%
 - Protocol libraries and authentication (OAuth, Kerberos, NTLM): ~15-20%
 - Standard library and utilities: ~30-40%
 

@@ -12,8 +12,9 @@
 #   SMTPSTARTTLS, SMTPSMTPS, SMTPSKIPVERIFY, SMTPTLSVERSION,
 #   SMTPAUTHMETHOD, SMTPTIMEOUT
 #
-# Optional: SERVE_QUEUE=true stores messages in a persistent queue on the
-# gomailtest-queue volume and delivers them in the background (docs/queue.md).
+# Optional: SERVE_QUEUE=auto (default) stores messages that the mail server
+# could not accept yet on the gomailtest-queue volume and delivers them later;
+# always stores every message, off none (docs/queue.md).
 
 services:
   gomailtest-serve:
@@ -38,7 +39,7 @@ services:
       SMTPTLSVERSION: "${SMTPTLSVERSION:-1.2}"
       SMTPAUTHMETHOD: "${SMTPAUTHMETHOD:-auto}"
       SMTPTIMEOUT: "${SMTPTIMEOUT:-}"
-      SERVE_QUEUE: "${SERVE_QUEUE:-false}"
+      SERVE_QUEUE: "${SERVE_QUEUE:-auto}"
       GOMAILTEST_QUEUE_DB: "/var/lib/gomailtest/queue.db"
     volumes:
       - gomailtest-queue:/var/lib/gomailtest

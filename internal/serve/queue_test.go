@@ -5,6 +5,7 @@ package serve
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -13,7 +14,9 @@ import (
 	"time"
 
 	"github.com/ehlo-pl/gomailtesttool/internal/queue"
+	msgraphsdk "github.com/microsoftgraph/msgraph-sdk-go"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	gmailapi "google.golang.org/api/gmail/v1"
 )
 
 func newQueueServer(t *testing.T, limit int) (*Server, *queue.Store, *int) {
@@ -24,7 +27,8 @@ func newQueueServer(t *testing.T, limit int) (*Server, *queue.Store, *int) {
 	}
 	t.Cleanup(func() { _ = store.Close() })
 	srv, woken := newTestServer(baseSmtpConfig(), nil), 0
-	srv.UseQueue(store, limit, func() { woken++ })
+	srv.UseQueue(QueueOptions{Mode: queue.ModeAlways, Store: store, Limit: limit, MaxAge: time.Hour, Context: t.Context(),
+		Serves: func(string) bool { return true }, Notify: func(string) { woken++ }})
 	return srv, store, &woken
 }
 
@@ -111,5 +115,36 @@ func TestQueue_MCP(t *testing.T) {
 	}
 	if res, _, _ = srv.mcpQueueStatus(t.Context(), nil, queueStatusRequest{ID: "nope"}); !res.IsError {
 		t.Fatal("unknown id is not an error")
+	}
+}
+
+func TestQueue_OtherBackends(t *testing.T) {
+	store, err := queue.Open(t.Context(), filepath.Join(t.TempDir(), "q.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	gmailBase, gmailSvc := baseGmailConfig(), &gmailapi.Service{}
+	srv := New(&Config{APIKey: "testkey"}, nil, baseMsgraphConfig(), &msgraphsdk.GraphServiceClient{}, baseEWSConfig(), gmailBase, gmailSvc, slog.New(slog.DiscardHandler))
+	woken := map[string]int{}
+	srv.UseQueue(QueueOptions{Mode: queue.ModeAlways, Store: store, Context: t.Context(), Notify: func(backend string) { woken[backend]++ }})
+
+	const body = `{"to":["to@example.com"],"subject":"Hi","body":"text"}`
+	for path, route := range map[string]string{
+		"msgraph": "msgraph:box@example.com",
+		"ews":     `ews:corp\alice@mail.example.com:443`,
+		"gmail":   "gmail:" + strings.ToLower(gmailBase.Mailbox),
+	} {
+		rr := call(srv, "POST", "/"+path+"/sendmail", body, "testkey")
+		if rr.Code != http.StatusAccepted || woken[path] != 1 {
+			t.Errorf("%s: %d %s, woken %v", path, rr.Code, rr.Body, woken)
+			continue
+		}
+		if m, err := store.Claim(t.Context(), route, time.Minute); err != nil || m == nil || m.Backend != path {
+			t.Errorf("%s: claimed %+v, %v", path, m, err)
+		}
+	}
+	if rr := call(srv, "POST", "/smtp/sendmail", queueRequest, "testkey"); rr.Code != http.StatusServiceUnavailable {
+		t.Errorf("unconfigured backend: %d", rr.Code)
 	}
 }

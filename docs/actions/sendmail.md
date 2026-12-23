@@ -48,11 +48,11 @@ Variables are the protocol prefix plus the flag name without hyphens (`SMTPTO`, 
 | `--messageid`, `--messageidsuffix` | ✓ | ✓ | ✓ | ✓ | — |
 | `--save-to-sent` | — | ✓ | ✓ | ✓ | no effect |
 | `--mimebase64` | — | — | — | ✓ | — |
-| `--queue`, `--queue-db` | ✓ | — | — | — | — |
+| `--queue`, `--queue-db`, `--queue-max-age` | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 - `--body-source` is `static` (default), `wikipedia`, `rfc` or `poetry`; see [sendmail default body](../../README.md#sendmail-default-body). It applies only when no `--body`, `--bodyhtml` or `--template` is given.
 - `--template` with a `.eml` file: SMTP and Gmail send it as the complete message; JMAP, EWS and msgraph copy its recognised fields into their own message. Any other extension is used as the HTML body.
-- `--queue` stores the message on disk and exits; a background worker delivers it. See [Message queue](../queue.md).
+- `--queue=auto` (default): if the server cannot accept the message because of a temporary problem, it is stored on disk, unencrypted, and the command exits with code **75**: *not delivered yet*. `gomailtest queue run` or a running `serve` delivers it. `--queue=always` stores every message, `--queue=off` none. See [Message queue](../queue.md).
 
 ## Protocol differences
 
@@ -76,7 +76,7 @@ Variables are the protocol prefix plus the flag name without hyphens (`SMTPTO`, 
 | msgraph | `Action, Status, Mailbox, To, Cc, Bcc, Subject, Body_Type, Attachment_Count` |
 | Gmail | `Action, Status, Mailbox, To, Subject` |
 
-With `smtp sendmail --queue` the status is `QUEUED`.
+For a message put in the [queue](../queue.md) the status is `QUEUED`.
 
 `--body-source` reads these logs to avoid repeating an article, RFC or poem already named in a subject.
 

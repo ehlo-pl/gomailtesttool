@@ -6,6 +6,7 @@ import (
 	"github.com/ehlo-pl/gomailtesttool/internal/common/bootstrap"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/wikicontent"
+	"github.com/ehlo-pl/gomailtesttool/internal/queue"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -641,6 +642,17 @@ func newSendMailCmd(v *viper.Viper) *cobra.Command {
 				return fmt.Errorf("template failed: %w", err)
 			}
 			applyDefaultBody(ctx, config, slogger)
+			if config.Queue.Mode == queue.ModeAlways {
+				return enqueueMail(ctx, config, csvLogger, slogger)
+			}
+			if config.Queue.Mode == queue.ModeAuto {
+				return queue.SendOrQueue(ctx, config.Queue, func() (*queue.Message, error) { return BuildQueued(config, slogger) }, csvLogger, slogger,
+					func(m *queue.Message, csv logger.Logger) error {
+						cfg := *config
+						cfg.Prepared = m
+						return sendMail(ctx, &cfg, csv, slogger)
+					})
+			}
 			return sendMail(ctx, config, csvLogger, slogger)
 		},
 	}
@@ -658,6 +670,7 @@ func newSendMailCmd(v *viper.Viper) *cobra.Command {
 	cmd.Flags().String("template", "", "Message template file with Go text/template variables: a .eml file has its recognised fields (To/Cc/Subject/bodies) mapped to EWS CreateItem; any other extension is used as the HTML body (env: EWSTEMPLATE)")
 	cmd.Flags().StringArray("template-vars", nil, "Template variable in 'key=value' form, referenced as {{.key}} in --template (repeatable) (env: EWSTEMPLATEVARS)")
 	cmd.Flags().Bool("save-to-sent", false, "Save a copy in the Sent Items folder via SendAndSaveCopy (env: EWSSAVETOSENT)")
+	queue.RegisterSendFlags(cmd, "EWSQUEUE")
 	cmd.Flags().String("body-template", "", "Deprecated alias for --template (env: removed in v4.0.1)")
 	_ = cmd.Flags().MarkDeprecated("body-template", "use --template instead")
 	return cmd

@@ -12,9 +12,11 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Azure/go-ntlmssp"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/network"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/send"
 	tlsutil "github.com/ehlo-pl/gomailtesttool/internal/common/tls"
 )
 
@@ -81,20 +83,20 @@ func NewEWSClient(config *Config) (*EWSClient, error) {
 		TLSClientConfig: tlsCfg,
 	}
 
-	// Resolve to a specific address family if --ipv4/--ipv6 was requested
-	if config.IPv4Only || config.IPv6Only {
-		dialer := &net.Dialer{}
-		baseTransport.DialContext = func(ctx context.Context, dialNetwork, addr string) (net.Conn, error) {
-			host, port, err := net.SplitHostPort(addr)
-			if err != nil {
-				return dialer.DialContext(ctx, dialNetwork, addr)
-			}
-			host, err = network.ResolveForDial(ctx, host, config.IPv4Only, config.IPv6Only)
-			if err != nil {
-				return nil, err
-			}
-			return dialer.DialContext(ctx, dialNetwork, net.JoinHostPort(host, port))
+	// The dialer gives up before the whole request does, so that a connection
+	// that never came about can be told from one that was lost.
+	dialer := &net.Dialer{Timeout: dialTimeout(config.Timeout)}
+	baseTransport.DialContext = func(ctx context.Context, dialNetwork, addr string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil || !config.IPv4Only && !config.IPv6Only {
+			return dialer.DialContext(ctx, dialNetwork, addr)
 		}
+		// Resolve to a specific address family if --ipv4/--ipv6 was requested
+		host, err = network.ResolveForDial(ctx, host, config.IPv4Only, config.IPv6Only)
+		if err != nil {
+			return nil, err
+		}
+		return dialer.DialContext(ctx, dialNetwork, net.JoinHostPort(host, port))
 	}
 
 	if config.ProxyURL != "" {
@@ -134,6 +136,16 @@ func NewEWSClient(config *Config) (*EWSClient, error) {
 		autodiscoverURL: autodiscoverURL,
 		maxBody:         maxResponseBodyBytes,
 	}, nil
+}
+
+// dialTimeout returns the time for connecting within a request limit, which may
+// be 0 for none.
+func dialTimeout(request time.Duration) time.Duration {
+	const usual = 15 * time.Second
+	if request <= 0 {
+		return usual
+	}
+	return min(usual, request*3/4)
 }
 
 // Probe performs an HTTP GET to the EWS endpoint without credentials.
@@ -196,7 +208,7 @@ func (c *EWSClient) SendSOAPAction(ctx context.Context, soapBody, soapAction str
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %s", resp.Status)
+		return nil, send.NewStatusError(resp, respBody, "HTTP %s", resp.Status)
 	}
 
 	return respBody, nil

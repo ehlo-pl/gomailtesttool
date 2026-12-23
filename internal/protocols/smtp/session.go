@@ -3,6 +3,7 @@ package smtp
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/textproto"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ehlo-pl/gomailtesttool/internal/common/errclass"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/ratelimit"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/send"
 )
@@ -113,21 +115,58 @@ func (s *sessionSender) Close() error {
 	return err
 }
 
+// messageError is a failure to build the message.
+type messageError struct{ error }
+
+func (e *messageError) Unwrap() error { return e.error }
+
 // ClassifySendError tells what a failed Send means for the message.
-func ClassifySendError(err error) send.Disposition {
+func ClassifySendError(err error) send.Verdict {
 	var (
-		setup *SetupError
-		reply *textproto.Error
+		setup   *SetupError
+		invalid *messageError
+		reply   *textproto.Error
 	)
+	verdict := func(d send.Disposition) send.Verdict { return send.Verdict{Disposition: d} }
+	inSetup := errors.As(err, &setup)
 	switch {
-	case errors.As(err, &setup):
-		return send.Setup
-	case errors.Is(err, errEnvelope):
-		return send.Permanent
-	case errors.As(err, &reply) && reply.Code >= 500 && reply.Code < 600:
-		return send.Permanent
+	case errors.Is(err, context.Canceled): // stopped by the caller
+		return verdict(send.Temporary)
+	case errors.As(err, &invalid), errors.Is(err, errEnvelope):
+		return verdict(send.Permanent)
+	case errors.As(err, &reply) && reply.Code >= 400 && reply.Code < 500:
+		if inSetup || overloaded(reply) {
+			return verdict(send.Overloaded)
+		}
+		return verdict(send.Deferred)
+	case inSetup && reply != nil: // for example a refused login
+		return verdict(send.Setup)
+	case inSetup:
+		if isNetworkError(err) {
+			return verdict(send.Unreachable)
+		}
+		return verdict(send.Setup)
+	case reply != nil && reply.Code >= 500 && reply.Code < 600:
+		return verdict(send.Permanent)
 	}
-	return send.Temporary
+	return verdict(send.Temporary)
+}
+
+// overloaded reports whether a 4xx reply concerns the server rather than the
+// message: 421 (closing), 4.3.x (mail system status) and a plain 452
+// (insufficient storage), which some servers also use for too many recipients.
+func overloaded(reply *textproto.Error) bool {
+	if reply.Code == 421 || strings.HasPrefix(reply.Msg, "4.3.") {
+		return true
+	}
+	return reply.Code == 452 && !strings.HasPrefix(reply.Msg, "4.") && !strings.Contains(strings.ToLower(reply.Msg), "recipient")
+}
+
+// isNetworkError reports whether err is about the connection itself, and not
+// about its name, its certificate or the login.
+func isNetworkError(err error) bool {
+	kind, _ := errclass.Classify(err)
+	return kind == errclass.Network || kind == errclass.Unknown && (errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, net.ErrClosed))
 }
 
 // Route names the server that config sends through: "host:port", with the

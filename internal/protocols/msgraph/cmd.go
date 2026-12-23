@@ -7,8 +7,10 @@ import (
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/bootstrap"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/wikicontent"
+	"github.com/ehlo-pl/gomailtesttool/internal/queue"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -175,16 +177,27 @@ func newSendMailCmd(v *viper.Viper) *cobra.Command {
 			}
 
 			applyDefaultBody(ctx, config, slogger)
-			client, err := NewGraphServiceClient(ctx, config, slogger)
-			if err != nil {
-				return err
-			}
-
 			// Default To to mailbox if no recipients specified
 			if config.MIMEBase64 == "" && len(config.To) == 0 && len(config.Cc) == 0 && len(config.Bcc) == 0 {
 				config.To = stringSlice{config.Mailbox}
 			}
 
+			if config.Queue.Mode == queue.ModeAlways {
+				return enqueueMail(ctx, config, csvLogger)
+			}
+			client, err := NewGraphServiceClient(ctx, config, slogger)
+			if err != nil {
+				return err
+			}
+
+			if config.Queue.Mode == queue.ModeAuto {
+				return queue.SendOrQueue(ctx, config.Queue, func() (*queue.Message, error) { return BuildQueued(config) }, csvLogger, slogger,
+					func(m *queue.Message, csv logger.Logger) error {
+						cfg := *config
+						cfg.Prepared = m
+						return SendEmail(ctx, client, cfg.Mailbox, cfg.To, cfg.Cc, cfg.Bcc, cfg.Subject, cfg.Body, cfg.BodyHTML, cfg.AttachmentFiles, &cfg, csv)
+					})
+			}
 			return SendEmail(ctx, client, config.Mailbox, config.To, config.Cc, config.Bcc, config.Subject, config.Body, config.BodyHTML, config.AttachmentFiles, config, csvLogger)
 		},
 	}
@@ -206,6 +219,7 @@ func newSendMailCmd(v *viper.Viper) *cobra.Command {
 	cmd.Flags().StringArray("header", nil, "Custom header in 'Name: Value' form (repeatable) (env: MSGRAPHHEADER — comma-separated; avoid commas in header values)")
 	cmd.Flags().String("priority", "normal", "Email priority/importance: high, normal, low (env: MSGRAPHPRIORITY)")
 	cmd.Flags().Bool("save-to-sent", false, "Save a copy in the Sent Items folder (Graph API saveToSentItems) (env: MSGRAPHSAVETOSENT)")
+	queue.RegisterSendFlags(cmd, "MSGRAPHQUEUE")
 	cmd.Flags().String("body-template", "", "Deprecated alias for --template (env: removed in v4.0.1)")
 	_ = cmd.Flags().MarkDeprecated("body-template", "use --template instead")
 	return cmd

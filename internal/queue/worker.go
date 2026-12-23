@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ehlo-pl/gomailtesttool/internal/common/send"
@@ -28,16 +29,14 @@ const (
 	// storeTimeout limits recording a result.
 	storeTimeout = 15 * time.Second
 
-	minSetupPause = time.Second
-	maxSetupPause = time.Minute
+	// signOfLife is how often a worker reports that it is active.
+	signOfLife = 15 * time.Second
 )
 
-// retryDelays are the waits after the first, second, ... failed attempt. The
-// last one repeats.
-var retryDelays = []time.Duration{5 * time.Second, 30 * time.Second, 2 * time.Minute, 10 * time.Minute, 30 * time.Minute}
-
+// retryDelay is the wait of one message after its first, second, ... failed
+// attempt: 1, 2, 4, ... 64 minutes.
 func retryDelay(attempt int) time.Duration {
-	return retryDelays[min(max(attempt, 1), len(retryDelays))-1]
+	return time.Minute << min(max(attempt, 1)-1, 6)
 }
 
 // Status of an Event.
@@ -62,14 +61,13 @@ type PoolOptions struct {
 	Store     *Store
 	Route     string // only messages of this route are delivered
 	Workers   int
-	MaxAge    time.Duration // messages waiting longer are failed; 0 = never
 	Retention time.Duration // finished messages are deleted after this; 0 = never
 	Drain     bool          // stop when the route has no unfinished message
 
 	// NewSender opens a sender for one worker. It is closed when idle.
 	NewSender func() (send.Sender, error)
 	// Classify decides what happens to a message after a failed Send.
-	Classify func(error) send.Disposition
+	Classify func(error) send.Verdict
 	// OnEvent, if set, receives every result. Calls are serialized.
 	OnEvent func(Event)
 	Log     *slog.Logger
@@ -81,6 +79,7 @@ type Pool struct {
 	wake chan struct{}
 
 	eventMu sync.Mutex
+	unsaved atomic.Int32 // deliveries whose result could not be stored yet
 }
 
 // NewPool checks o and returns a pool. Call Run to start it.
@@ -91,14 +90,17 @@ func NewPool(o PoolOptions) (*Pool, error) {
 	if o.Workers < 1 {
 		return nil, fmt.Errorf("queue: number of workers must be at least 1, got %d", o.Workers)
 	}
-	if o.MaxAge < 0 || o.Retention < 0 {
-		return nil, errors.New("queue: maximum age and retention must not be negative")
+	if o.Retention < 0 {
+		return nil, errors.New("queue: retention must not be negative")
 	}
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
 	return &Pool{o: o, wake: make(chan struct{}, o.Workers)}, nil
 }
+
+// Route returns the route that the pool delivers.
+func (p *Pool) Route() string { return p.o.Route }
 
 // Notify tells the pool that a message was added, so that it is sent without
 // waiting for the next poll.
@@ -121,7 +123,6 @@ func (p *Pool) Run(ctx context.Context) {
 	stop := context.AfterFunc(ctx, func() { time.AfterFunc(shutdownGrace, abort) })
 	defer stop()
 
-	p.warnOtherRoutes(ctx)
 	var wg sync.WaitGroup
 	for range p.o.Workers {
 		wg.Go(func() { p.work(ctx, sendCtx) })
@@ -129,20 +130,9 @@ func (p *Pool) Run(ctx context.Context) {
 	p.dispatch(ctx)
 	cancel()
 	wg.Wait()
-}
-
-func (p *Pool) warnOtherRoutes(ctx context.Context) {
-	st, err := p.o.Store.Stats(ctx)
-	if err != nil {
-		p.o.Log.Error("Could not read the queue", "error", err)
-		return
-	}
-	for route, n := range st.WaitingByRoute {
-		if route != p.o.Route {
-			p.o.Log.Warn("Queued messages for another server are not delivered by this process",
-				"route", route, "messages", n, "own_route", p.o.Route)
-		}
-	}
+	goneCtx, done := context.WithTimeout(context.Background(), storeTimeout)
+	defer done()
+	_ = p.o.Store.workerGone(goneCtx, p.o.Route)
 }
 
 // dispatch wakes workers for messages that became due or came from another
@@ -150,8 +140,14 @@ func (p *Pool) warnOtherRoutes(ctx context.Context) {
 func (p *Pool) dispatch(ctx context.Context) {
 	poll := time.NewTicker(pollInterval)
 	defer poll.Stop()
-	var nextSweep time.Time
+	var nextSweep, nextSign time.Time
 	for {
+		if now := time.Now(); !now.Before(nextSign) {
+			if err := p.o.Store.workerSeen(ctx, p.o.Route); err != nil && ctx.Err() == nil {
+				p.o.Log.Error("Could not report worker activity", "error", err)
+			}
+			nextSign = now.Add(signOfLife)
+		}
 		if now := time.Now(); !now.Before(nextSweep) {
 			p.sweep(ctx)
 			nextSweep = now.Add(sweepInterval)
@@ -177,14 +173,12 @@ func (p *Pool) dispatch(ctx context.Context) {
 }
 
 func (p *Pool) sweep(ctx context.Context) {
-	if p.o.MaxAge > 0 {
-		expired, err := p.o.Store.Expire(ctx, p.o.Route, p.o.Store.now().Add(-p.o.MaxAge))
-		if err != nil && ctx.Err() == nil {
-			p.o.Log.Error("Could not expire queued messages", "error", err)
-		}
-		for _, m := range expired {
-			p.emit(Event{Status: EventFailed, Message: m, Attempts: m.Attempts, Err: errors.New(m.LastError)})
-		}
+	expired, err := p.o.Store.Expire(ctx)
+	if err != nil && ctx.Err() == nil {
+		p.o.Log.Error("Could not expire queued messages", "error", err)
+	}
+	for _, m := range expired {
+		p.emit(Event{Status: EventFailed, Message: m, Attempts: m.Attempts, Err: errors.New(m.LastError)})
 	}
 	if p.o.Retention > 0 {
 		if _, err := p.o.Store.Purge(ctx, "", p.o.Store.now().Add(-p.o.Retention)); err != nil && ctx.Err() == nil {
@@ -204,8 +198,12 @@ func (p *Pool) work(ctx, sendCtx context.Context) {
 	}
 	defer closeSender()
 
-	var pause time.Duration
 	for ctx.Err() == nil {
+		// While a delivery cannot be recorded, the next one could not be either.
+		if p.unsaved.Load() > 0 {
+			sleep(ctx, pollInterval)
+			continue
+		}
 		m, err := p.o.Store.Claim(ctx, p.o.Route, leaseTime)
 		if err != nil {
 			if ctx.Err() != nil {
@@ -231,13 +229,14 @@ func (p *Pool) work(ctx, sendCtx context.Context) {
 			continue
 		}
 
-		if p.o.MaxAge > 0 && p.o.Store.now().Sub(m.QueuedAt) > p.o.MaxAge {
+		if !m.ExpiresAt.IsZero() && p.o.Store.now().After(m.ExpiresAt) {
+			p.endTrial(m)
 			p.fail(m, expiredError(m), m.Attempts)
 			continue
 		}
 
 		var res send.Result
-		disposition := send.Setup
+		verdict := send.Verdict{Disposition: send.Setup}
 		if sender == nil {
 			sender, err = p.o.NewSender()
 		}
@@ -246,33 +245,61 @@ func (p *Pool) work(ctx, sendCtx context.Context) {
 			res, err = sender.Send(msgCtx, send.Message{From: m.From, To: m.To, Raw: m.Raw})
 			cancel()
 			if err != nil {
-				disposition = p.o.Classify(err)
+				verdict = p.o.Classify(err)
 			}
 		} else {
 			sender = nil
 		}
 
+		if m.trial {
+			p.finishTrial(m, err, verdict)
+		}
 		switch {
 		case err == nil:
-			pause = 0
-			p.sent(m, res)
+			p.sent(ctx, m, res)
 		case sendCtx.Err() != nil:
 			// Shutdown cut the send short; the next start continues with it.
+			p.endTrial(m)
 			p.record(m, "release", func(ctx context.Context) error { return p.o.Store.Release(ctx, m, "") })
-		case disposition == send.Setup:
+		case verdict.Disposition.ConcernsRoute():
+			p.pauseRoute(m, verdict, err)
 			p.record(m, "release", func(ctx context.Context) error { return p.o.Store.Release(ctx, m, err.Error()) })
 			closeSender()
-			pause = min(max(2*pause, minSetupPause), maxSetupPause)
-			p.o.Log.Warn("Mail server not usable, messages stay queued", "route", p.o.Route, "retry_in", pause, "error", err)
-			sleep(ctx, pause)
-		case disposition == send.Permanent:
-			pause = 0
+		case verdict.Disposition == send.Permanent:
 			p.fail(m, err, m.Attempts+1)
 		default:
-			pause = 0
-			p.retry(m, err)
+			p.retry(m, err, verdict.RetryAfter)
 		}
 	}
+}
+
+// finishTrial ends the pause of the route if the trial message m got an answer
+// that shows that the server works again, also if it refused this message.
+func (p *Pool) finishTrial(m *Message, err error, v send.Verdict) {
+	if err == nil || v.Disposition == send.Permanent || v.Disposition == send.Deferred {
+		if p.record(m, "open route", func(ctx context.Context) error { return p.o.Store.OpenRoute(ctx, m.Route) }) {
+			p.o.Log.Info("Mail server accepts messages again", "route", m.Route)
+		}
+	} else if v.Disposition == send.Temporary {
+		// The connection was lost: as bad as no connection.
+		p.pauseRoute(m, send.Verdict{Disposition: send.Unreachable}, err)
+	}
+}
+
+func (p *Pool) endTrial(m *Message) {
+	if m.trial {
+		p.record(m, "end trial", func(ctx context.Context) error { return p.o.Store.endTrial(ctx, m) })
+	}
+}
+
+func (p *Pool) pauseRoute(m *Message, v send.Verdict, cause error) {
+	p.record(m, "pause route", func(ctx context.Context) error {
+		until, err := p.o.Store.PauseRoute(ctx, m.Route, m, v, cause.Error())
+		if err == nil {
+			p.o.Log.Warn("Mail server not usable, messages stay queued", "route", m.Route, "next_try", until.Format(time.RFC3339), "error", cause)
+		}
+		return err
+	})
 }
 
 func expiredError(m *Message) error {
@@ -282,14 +309,40 @@ func expiredError(m *Message) error {
 	return errors.New("expired; last error: " + m.LastError)
 }
 
-func (p *Pool) sent(m *Message, res send.Result) {
-	if p.record(m, "mark as sent", func(ctx context.Context) error { return p.o.Store.MarkSent(ctx, m, res.ServerResponse) }) {
-		p.emit(Event{Status: EventSent, Message: m, Attempts: m.Attempts + 1, Response: res.ServerResponse})
+// sent records the delivery of m. Until that works, no worker claims another
+// message, because m would be sent again once its lease runs out.
+func (p *Pool) sent(ctx context.Context, m *Message, res send.Result) {
+	mark := func(ctx context.Context) error { return p.o.Store.MarkSent(ctx, m, res.ServerResponse) }
+	if !p.record(m, "mark as sent", mark) {
+		p.unsaved.Add(1)
+		defer p.unsaved.Add(-1)
+		if !SaveResult(ctx, mark) {
+			p.o.Log.Error("Message was delivered, but that could not be recorded; it may be sent again", "id", m.ID, "message_id", m.MessageID)
+			return
+		}
+	}
+	p.emit(Event{Status: EventSent, Message: m, Attempts: m.Attempts + 1, Response: res.ServerResponse})
+}
+
+// SaveResult repeats save, which stores the result of a delivery, until it
+// works, the message belongs to somebody else, or ctx ends.
+func SaveResult(ctx context.Context, save func(context.Context) error) bool {
+	for pause := time.Second; ; pause = min(2*pause, 30*time.Second) {
+		sleep(ctx, pause)
+		saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storeTimeout)
+		err := save(saveCtx)
+		cancel()
+		if err == nil {
+			return true
+		}
+		if errors.Is(err, ErrLeaseLost) || ctx.Err() != nil {
+			return false
+		}
 	}
 }
 
-func (p *Pool) retry(m *Message, cause error) {
-	at := p.o.Store.now().Add(retryDelay(m.Attempts + 1))
+func (p *Pool) retry(m *Message, cause error, atLeast time.Duration) {
+	at := p.o.Store.now().Add(wait(retryDelay(m.Attempts+1), atLeast))
 	if p.record(m, "retry", func(ctx context.Context) error { return p.o.Store.Retry(ctx, m, at, cause.Error()) }) {
 		p.emit(Event{Status: EventRetry, Message: m, Attempts: m.Attempts + 1, Err: cause, NextTry: at})
 	}

@@ -12,6 +12,7 @@ import (
 	"github.com/ehlo-pl/gomailtesttool/internal/common/bootstrap"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/wikicontent"
+	"github.com/ehlo-pl/gomailtesttool/internal/queue"
 )
 
 // NewCmd returns the "gmail" cobra.Command with all action subcommands. Each
@@ -132,9 +133,20 @@ func newSendMailCmd(v *viper.Viper) *cobra.Command {
 				config.To = stringSlice{config.Mailbox}
 			}
 
+			if config.Queue.Mode == queue.ModeAlways {
+				return enqueueMail(ctx, config, csvLogger)
+			}
 			svc, err := newGmailService(ctx, config, slogger)
 			if err != nil {
 				return err
+			}
+			if config.Queue.Mode == queue.ModeAuto {
+				return queue.SendOrQueue(ctx, config.Queue, func() (*queue.Message, error) { return BuildQueued(config) }, csvLogger, slogger,
+					func(m *queue.Message, csv logger.Logger) error {
+						cfg := *config
+						cfg.Prepared = m
+						return SendEmail(ctx, svc, &cfg, csv)
+					})
 			}
 			return SendEmail(ctx, svc, config, csvLogger)
 		},
@@ -154,6 +166,7 @@ func newSendMailCmd(v *viper.Viper) *cobra.Command {
 	cmd.Flags().StringArray("header", nil, "Custom header in 'Name: Value' form (repeatable) (env: GMAILHEADER — comma-separated)")
 	cmd.Flags().String("priority", "normal", "Email priority: high, normal, low (env: GMAILPRIORITY)")
 	cmd.Flags().Bool("save-to-sent", false, "Save a copy in Sent Mail (Gmail API always saves to Sent Mail automatically; this flag is recorded for consistency) (env: GMAILSAVETOSENT)")
+	queue.RegisterSendFlags(cmd, "GMAILQUEUE")
 	cmd.Flags().String("body-template", "", "Deprecated alias for --template (env: removed in v4.0.1)")
 	_ = cmd.Flags().MarkDeprecated("body-template", "use --template instead")
 	return cmd

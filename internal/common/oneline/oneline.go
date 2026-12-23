@@ -7,6 +7,7 @@
 package oneline
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"strconv"
@@ -99,6 +100,10 @@ func Print(w io.Writer, command string, err error) {
 	status := "SUCCESS"
 	if err != nil {
 		status = "FAILURE"
+		var special interface{ OnelineStatus() string }
+		if errors.As(err, &special) {
+			status = special.OnelineStatus()
+		}
 	}
 	parts := []string{time.Now().Format("2006-01-02 15:04:05"), command, status}
 	if rows > 1 {

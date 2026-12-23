@@ -6,6 +6,7 @@ import (
 	"github.com/ehlo-pl/gomailtesttool/internal/common/bootstrap"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/wikicontent"
+	"github.com/ehlo-pl/gomailtesttool/internal/queue"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -240,8 +241,11 @@ upgrades to TLS automatically, and logs the result (including TLS details) to CS
 
 			applyDefaultBody(ctx, config, slogger)
 			run := SendMail
-			if config.Queue {
+			switch config.Queue.Mode {
+			case queue.ModeAlways:
 				run = enqueueMail
+			case queue.ModeAuto:
+				run = sendOrQueue
 			}
 			if err := run(ctx, config, csvLogger, slogger); err != nil {
 				logger.LogDebug(slogger, "Action failed", "error", err)
@@ -270,8 +274,7 @@ upgrades to TLS automatically, and logs the result (including TLS details) to CS
 	cmd.Flags().String("priority", "normal", "Email priority: high, normal, low; high/low add X-Priority, Importance, and Priority headers (env: SMTPPRIORITY)")
 	cmd.Flags().String("template", "", "Message template file with Go text/template variables: a .eml file is sent as the complete RFC 822 message; any other extension is used as the HTML body (env: SMTPTEMPLATE)")
 	cmd.Flags().StringArray("template-vars", nil, "Template variable in 'key=value' form, referenced as {{.key}} in --template (repeatable) (env: SMTPTEMPLATEVARS)")
-	cmd.Flags().Bool("queue", false, "Store the message in the persistent queue and exit without contacting the server; 'gomailtest serve --queue' or 'gomailtest queue run' delivers it (env: SMTPQUEUE)")
-	cmd.Flags().String("queue-db", "", "Queue database file; empty uses gomailtest/queue.db in the user configuration directory (env: GOMAILTEST_QUEUE_DB)")
+	queue.RegisterSendFlags(cmd, "SMTPQUEUE")
 	cmd.Flags().String("body-template", "", "Deprecated alias for --template (env: removed in v4.0.1)")
 	_ = cmd.Flags().MarkDeprecated("body-template", "use --template instead")
 

@@ -4,8 +4,8 @@ port: 8080
 listen: 127.0.0.1
 api-key: change-me
 
-# Persistent queue for SMTP messages — see docs/queue.md
-# queue: true
+# Persistent queue for all backends — see docs/queue.md
+# queue: auto   # auto (default), always or "off"
 # queue-db: /var/lib/gomailtest/queue.db
 # queue-workers: 4
 

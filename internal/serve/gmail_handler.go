@@ -22,6 +22,8 @@ type gmailSendRequest struct {
 	Body     string   `json:"body,omitempty"`
 	BodyHTML string   `json:"bodyHTML,omitempty"` // sent alongside body as multipart/alternative when both are set
 	Priority string   `json:"priority,omitempty"` // high, normal, low (default: normal)
+
+	IdempotencyKey string `json:"idempotencyKey,omitempty" jsonschema:"optional: repeating a call with the same key and content does not send the email again"`
 }
 
 func (s *Server) handleGmailSendMail(w http.ResponseWriter, r *http.Request) {
@@ -33,15 +35,5 @@ func (s *Server) handleGmailSendMail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	csvLogger := newServeCSVLogger(s.logger, "gmail-sendmail")
-	if csvLogger != nil {
-		defer func() { _ = csvLogger.Close() }()
-	}
-
-	if se := s.sendGmail(r.Context(), req, csvLogger); se != nil {
-		writeSendError(w, se)
-		return
-	}
-
-	writeJSON(w, http.StatusOK, apiResponse{Status: "ok"})
+	s.respond(w, r, s.gmailOutgoing(req))
 }

@@ -4,6 +4,10 @@ Portable CLI for testing email infrastructure: SMTP, IMAP, POP3, JMAP, and Micro
 
 **Repository:** [https://github.com/ehlo-pl/gomailtesttool](https://github.com/ehlo-pl/gomailtesttool)
 
+## Note - see for some alternatives 
+
+it's some testing tool, not always consiered on real production (but it could be useful), rather for testing if my happy path is fullfiled. I would be happy if you use it, but please at least look on some [alternatives for gomailtesttool](ALTERNATIVES.md).
+
 ## Commands
 
 ```bash
@@ -298,7 +302,7 @@ Use [DMARCanalyzer](apps/DMARCanalyzer/README.md) as a collection/reporting exam
 
 ### Protocol Docs
 - [docs/actions/](docs/actions/README.md) — common actions compared across protocols
-- [docs/queue.md](docs/queue.md) — persistent message queue for SMTP
+- [docs/queue.md](docs/queue.md) — persistent message queue for all `sendmail` commands
 - [docs/protocols/smtp.md](docs/protocols/smtp.md) — SMTP tool
 - [docs/protocols/imap.md](docs/protocols/imap.md) — IMAP tool
 - [docs/protocols/pop3.md](docs/protocols/pop3.md) — POP3 tool

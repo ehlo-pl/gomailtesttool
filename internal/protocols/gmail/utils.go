@@ -176,6 +176,10 @@ func retryGmail(ctx context.Context, config *Config, operation func() error) err
 		if lastErr == nil {
 			return nil
 		}
+		// The queue takes over (see queue.SendOrQueue).
+		if config.Prepared != nil && gmailVerdict(lastErr).Disposition.WorthQueueing() {
+			return lastErr
+		}
 		if !isRetryableGmailError(lastErr) {
 			return lastErr
 		}

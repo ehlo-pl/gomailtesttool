@@ -11,12 +11,16 @@ import (
 	tmpl "github.com/ehlo-pl/gomailtesttool/internal/common/template"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/validation"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/wikicontent"
+	"github.com/ehlo-pl/gomailtesttool/internal/queue"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
 
 // Config holds all jmaptool configuration.
 type Config struct {
+	Queue    queue.SendOptions // sendmail: when to store the message in the persistent queue
+	Prepared *queue.Message    // Runtime state: send this message, already built from the other fields
+
 	// Core configuration
 	Action string
 
@@ -155,6 +159,9 @@ func BindEnvs(v *viper.Viper) {
 		"attachments":        "JMAPATTACHMENTS",
 		"inline-attachments": "JMAPINLINEATTACHMENTS",
 		"save-to-sent":       "JMAPSAVETOSENT",
+		"queue":              "JMAPQUEUE",
+		"queue-db":           "GOMAILTEST_QUEUE_DB",
+		"queue-max-age":      "GOMAILTEST_QUEUE_MAX_AGE",
 		"messageid":          "JMAPMESSAGEID",
 		"messageidsuffix":    "JMAPMESSAGEIDSUFFIX",
 		"exportdir":          "JMAPEXPORTDIR",
@@ -234,6 +241,7 @@ func ConfigFromViper(v *viper.Viper) *Config {
 		AttachmentFiles:       parseStringSlice(v.GetString("attachments")),
 		InlineAttachmentFiles: parseStringSlice(v.GetString("inline-attachments")),
 		SaveToSent:            v.GetBool("save-to-sent"),
+		Queue:                 queue.SendOptionsFrom(v),
 		MessageID:             v.GetString("messageid"),
 		MessageIDSuffix:       v.GetString("messageidsuffix"),
 		ExportDir:             v.GetString("exportdir"),
@@ -293,6 +301,11 @@ func jmapHostOK(config *Config) error {
 
 // validateConfiguration validates the configuration.
 func validateConfiguration(config *Config) error {
+	if config.Action == ActionSendMail {
+		if err := config.Queue.Validate(); err != nil {
+			return err
+		}
+	}
 	if config.BodySource != "" {
 		if err := wikicontent.ValidateBodySource(config.BodySource); err != nil {
 			return err
@@ -358,6 +371,13 @@ func validateConfiguration(config *Config) error {
 	switch config.Action {
 	case ActionTestAuth, ActionListFolders, ActionListMail,
 		ActionSendMail, ActionExportMessages, ActionDeleteMessages:
+		if config.Action == ActionSendMail && config.Queue.Mode == queue.ModeAlways {
+			// Storing a message in the queue needs the account, not the password.
+			if config.Username == "" {
+				return errQueueUsername
+			}
+			break
+		}
 		if config.AccessToken == "" && config.Password == "" {
 			return fmt.Errorf("%s requires either --password or --accesstoken", config.Action)
 		}

@@ -31,7 +31,8 @@ type Server struct {
 	gmailBase   *gmail.Config                  // nil when GMAIL env vars are absent
 	gmailSvc    *gmailapi.Service              // nil when gmailBase is nil
 	logger      *slog.Logger
-	queue       *mailQueue // nil unless UseQueue was called: SMTP requests are then sent at once
+	queue       *QueueOptions // nil unless UseQueue was called: messages are then sent at once
+	queueBroken bool          // the queue should be there but could not be opened
 }
 
 // New creates a Server. smtpBase, msgraphBase, ewsBase and gmailBase may be nil
@@ -129,7 +130,14 @@ func (s *Server) apiKeyMiddleware(next http.Handler) http.Handler {
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": version.Get()})
+	health := map[string]string{"status": "ok", "version": version.Get()}
+	// One word only: this endpoint needs no API key.
+	if s.queue != nil {
+		health["queue"] = s.queueHealth(r.Context())
+	} else if s.queueBroken {
+		health["queue"] = "stalled"
+	}
+	writeJSON(w, http.StatusOK, health)
 }
 
 func (s *Server) handleSummary(w http.ResponseWriter, r *http.Request) {
@@ -168,10 +176,12 @@ func writeSendError(w http.ResponseWriter, se *sendError) {
 		code = http.StatusBadRequest
 	case sendErrUnavailable:
 		code = http.StatusServiceUnavailable
+	case sendErrConflict:
+		code = http.StatusUnprocessableEntity
 	default:
 		code = http.StatusInternalServerError
 	}
-	writeJSON(w, code, apiResponse{Status: "error", Message: se.msg})
+	writeJSON(w, code, apiResponse{Status: "error", Message: se.msg, ID: se.id})
 }
 
 // newServeCSVLogger creates a per-request CSV result logger for the serve mode,
@@ -190,7 +200,8 @@ func newServeCSVLogger(slogger *slog.Logger, action string) logger.Logger {
 type apiResponse struct {
 	Status  string `json:"status"`
 	Message string `json:"message,omitempty"`
-	ID      string `json:"id,omitempty"` // queue ID of a queued message
+	ID      string `json:"id,omitempty"`     // queue ID of a stored message
+	Reason  string `json:"reason,omitempty"` // why a queued message was not sent at once
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

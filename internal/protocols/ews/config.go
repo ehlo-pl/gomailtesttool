@@ -12,12 +12,16 @@ import (
 	tmpl "github.com/ehlo-pl/gomailtesttool/internal/common/template"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/validation"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/wikicontent"
+	"github.com/ehlo-pl/gomailtesttool/internal/queue"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
 
 // Config holds all ewstool configuration.
 type Config struct {
+	Queue    queue.SendOptions // sendmail: when to store the message in the persistent queue
+	Prepared *queue.Message    // Runtime state: send this message, already built from the other fields
+
 	// Core configuration
 	Action string
 
@@ -209,6 +213,9 @@ func BindEnvs(v *viper.Viper) {
 		"attachments":         "EWSATTACHMENTS",
 		"inline-attachments":  "EWSINLINEATTACHMENTS",
 		"save-to-sent":        "EWSSAVETOSENT",
+		"queue":               "EWSQUEUE",
+		"queue-db":            "GOMAILTEST_QUEUE_DB",
+		"queue-max-age":       "GOMAILTEST_QUEUE_MAX_AGE",
 		"start":               "EWSSTART",
 		"end":                 "EWSEND",
 		"messageid":           "EWSMESSAGEID",
@@ -333,6 +340,7 @@ func ConfigFromViper(v *viper.Viper) *Config {
 		AttachmentFiles:       parseStringSlice(v.GetString("attachments")),
 		InlineAttachmentFiles: parseStringSlice(v.GetString("inline-attachments")),
 		SaveToSent:            v.GetBool("save-to-sent"),
+		Queue:                 queue.SendOptionsFrom(v),
 		StartTime:             v.GetString("start"),
 		EndTime:               v.GetString("end"),
 		MessageID:             v.GetString("messageid"),
@@ -379,6 +387,11 @@ func parseStringSlice(s string) []string {
 
 // validateConfiguration validates the EWS configuration and resolves auto auth method.
 func validateConfiguration(config *Config) error {
+	if config.Action == ActionSendMail {
+		if err := config.Queue.Validate(); err != nil {
+			return err
+		}
+	}
 	if config.BodySource != "" {
 		if err := wikicontent.ValidateBodySource(config.BodySource); err != nil {
 			return err
@@ -456,6 +469,9 @@ func validateConfiguration(config *Config) error {
 		ActionRespondMeeting, ActionDeleteMessages:
 		if config.Username == "" {
 			return fmt.Errorf("%s requires --username", config.Action)
+		}
+		if config.Action == ActionSendMail && config.Queue.Mode == queue.ModeAlways {
+			break // storing a message in the queue needs no password
 		}
 		if strings.EqualFold(config.AuthMethod, "Bearer") {
 			if config.AccessToken == "" {
