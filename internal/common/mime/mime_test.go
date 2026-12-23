@@ -392,6 +392,17 @@ func TestResolveMessageID(t *testing.T) {
 	}
 }
 
+func TestGenerateMessageID_Unique(t *testing.T) {
+	seen := map[string]bool{}
+	for range 10000 {
+		id := GenerateMessageID("h", "t")
+		if seen[id] {
+			t.Fatalf("duplicate Message-ID %s", id)
+		}
+		seen[id] = true
+	}
+}
+
 func TestGenerateMessageID(t *testing.T) {
 	if got := GenerateMessageID("", "gomailtest"); !strings.Contains(got, "@gomailtest") || !strings.Contains(got, ".gomailtest") {
 		t.Errorf("GenerateMessageID(\"\",...) = %q, want default host and tool", got)

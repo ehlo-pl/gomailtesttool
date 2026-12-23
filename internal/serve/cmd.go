@@ -1,6 +1,8 @@
 package serve
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -12,6 +14,8 @@ import (
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/gmail"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/msgraph"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/smtp"
+	"github.com/ehlo-pl/gomailtesttool/internal/queue"
+	"github.com/ehlo-pl/gomailtesttool/internal/queuecmd"
 	msgraphsdk "github.com/microsoftgraph/msgraph-sdk-go"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -36,8 +40,14 @@ HTTP endpoints:
   POST /msgraph/sendmail send email via Microsoft Graph
   POST /ews/sendmail     send email via EWS
   POST /gmail/sendmail   send email via the Gmail API
+  GET  /queue            totals of the message queue (with --queue)
+  GET  /queue/{id}       delivery state of a queued message (with --queue)
 
 All non-health endpoints require the X-API-Key header.
+
+With --queue, SMTP messages are stored in a persistent queue and delivered in the
+background; they survive restarts and mail server outages. The other backends still
+send at once. See 'gomailtest queue --help'.
 
 The same sendmail capabilities are also exposed over MCP (Model Context Protocol):
   - Streamable HTTP at POST /mcp on the HTTP server (behind X-API-Key), enabled by
@@ -93,13 +103,10 @@ The same sendmail capabilities are also exposed over MCP (Model Context Protocol
 
 			// Load SMTP base config from SMTP* env vars, with defaults from the
 			// "smtp" section of --config (if provided).
-			smtpViper := viper.New()
-			smtp.BindEnvs(smtpViper)
-			if err := bootstrap.LoadConfigFileSection(smtpViper, configPath, "smtp"); err != nil {
+			smtpBase, err := queuecmd.LoadSMTPConfig(configPath)
+			if err != nil {
 				return err
 			}
-			smtpBase := smtp.ConfigFromViper(smtpViper)
-			smtpBase.Action = smtp.ActionSendMail
 			if smtpBase.Host == "" {
 				slogger.Warn("SMTPHOST not set — POST /smtp/sendmail will return 503")
 				smtpBase = nil
@@ -199,6 +206,14 @@ The same sendmail capabilities are also exposed over MCP (Model Context Protocol
 			}
 
 			srv := New(cfg, smtpBase, msgraphBase, graphClient, ewsBase, gmailBase, gmailSvc, slogger)
+			if v.GetBool("queue") {
+				stop, err := startQueue(ctx, v, srv, smtpBase, mcpStdio, slogger)
+				if err != nil {
+					return err
+				}
+				// Runs after the server has stopped accepting messages.
+				defer stop()
+			}
 			if mcpStdio {
 				return srv.RunMCPStdio(ctx, os.Stdin, mcpStdout)
 			}
@@ -212,6 +227,14 @@ The same sendmail capabilities are also exposed over MCP (Model Context Protocol
 	cmd.Flags().Bool("mcp", true, "Mount the MCP (Streamable HTTP) endpoint at /mcp on the HTTP server (env: SERVE_MCP)")
 	cmd.Flags().Bool("mcp-stdio", false, "Run as an MCP server over stdio instead of the HTTP server; no API key required (env: SERVE_MCP_STDIO)")
 
+	cmd.Flags().Bool("queue", false, "Store SMTP messages in a persistent queue, answer 202 at once and deliver them in the background (env: SERVE_QUEUE)")
+	cmd.Flags().Int("queue-max", 10000, "Refuse new messages with 503 while this many are waiting; 0 = unlimited (env: SERVE_QUEUE_MAX)")
+	queuecmd.RegisterDBFlag(cmd)
+	queuecmd.RegisterWorkerFlags(cmd)
+
+	queuecmd.BindEnvs(v)
+	_ = v.BindEnv("queue", "SERVE_QUEUE")
+	_ = v.BindEnv("queue-max", "SERVE_QUEUE_MAX")
 	_ = v.BindEnv("port", "SERVE_PORT")
 	_ = v.BindEnv("listen", "SERVE_LISTEN")
 	_ = v.BindEnv("api-key", "SERVE_API_KEY")
@@ -219,4 +242,51 @@ The same sendmail capabilities are also exposed over MCP (Model Context Protocol
 	_ = v.BindEnv("mcp-stdio", "SERVE_MCP_STDIO")
 
 	return cmd
+}
+
+// startQueue switches srv to the persistent queue and starts the delivery
+// workers. The returned function stops them, letting sends in progress finish,
+// and closes the queue.
+func startQueue(ctx context.Context, v *viper.Viper, srv *Server, smtpBase *smtp.Config, stdio bool, slogger *slog.Logger) (stop func(), err error) {
+	if smtpBase == nil {
+		return nil, errors.New("--queue requires an SMTP server (set SMTPHOST and related env vars)")
+	}
+	limit := v.GetInt("queue-max")
+	if limit < 0 {
+		return nil, errors.New("--queue-max must not be negative")
+	}
+	store, err := queue.Open(ctx, v.GetString("queue-db"))
+	if err != nil {
+		return nil, err
+	}
+	var results logger.Logger
+	if !stdio { // no CSV logs in stdio mode, as for the MCP tools
+		results = queuecmd.OpenResultLog(slogger)
+	}
+	closeAll := func() {
+		if results != nil {
+			_ = results.Close()
+		}
+		_ = store.Close()
+	}
+	pool, err := queuecmd.NewPool(v, store, smtpBase, false, results, slogger)
+	if err != nil {
+		closeAll()
+		return nil, err
+	}
+	srv.UseQueue(store, limit, pool.Notify)
+	slogger.Info("Queueing enabled for SMTP; other backends send at once",
+		"route", smtp.Route(smtpBase), "workers", v.GetInt("queue-workers"))
+
+	poolCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		pool.Run(poolCtx)
+	}()
+	return func() {
+		cancel()
+		<-done
+		closeAll()
+	}, nil
 }

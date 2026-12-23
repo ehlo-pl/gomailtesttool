@@ -64,46 +64,43 @@ func sanitizeEmailBodyInput(body string) string {
 	return b.String()
 }
 
-// sendSMTP validates req against the server's SMTP base config and sends the
-// message. It is transport-agnostic — both the REST handler and the MCP tool
-// call it. csvLogger may be nil (e.g. stdio MCP mode), in which case no result
-// row is written; the underlying SendMail tolerates a nil logger.
-func (s *Server) sendSMTP(ctx context.Context, req smtpSendRequest, csvLogger logger.Logger) *sendError {
+// prepareSMTP validates req and overlays it on the server's SMTP base config.
+func (s *Server) prepareSMTP(req smtpSendRequest) (*smtp.Config, *sendError) {
 	if s.smtpBase == nil {
-		return unavailable("SMTP not configured (set SMTPHOST and related env vars)")
+		return nil, unavailable("SMTP not configured (set SMTPHOST and related env vars)")
 	}
 
 	if len(req.To) == 0 {
-		return badRequest("to is required")
+		return nil, badRequest("to is required")
 	}
 	if req.Subject == "" {
-		return badRequest("subject is required")
+		return nil, badRequest("subject is required")
 	}
 	if req.From == "" && s.smtpBase.From == "" {
-		return badRequest("from is required (set SMTPFROM or provide 'from' in request body)")
+		return nil, badRequest("from is required (set SMTPFROM or provide 'from' in request body)")
 	}
 	if req.From != "" {
 		if err := validation.ValidateEmail(req.From); err != nil {
-			return badRequest("invalid from address: " + err.Error())
+			return nil, badRequest("invalid from address: " + err.Error())
 		}
 	}
 	for _, addr := range req.To {
 		if err := validation.ValidateEmail(addr); err != nil {
-			return badRequest("invalid to address " + addr + ": " + err.Error())
+			return nil, badRequest("invalid to address " + addr + ": " + err.Error())
 		}
 	}
 	for _, addr := range req.Cc {
 		if err := validation.ValidateEmail(addr); err != nil {
-			return badRequest("invalid cc address " + addr + ": " + err.Error())
+			return nil, badRequest("invalid cc address " + addr + ": " + err.Error())
 		}
 	}
 	for _, addr := range req.Bcc {
 		if err := validation.ValidateEmail(addr); err != nil {
-			return badRequest("invalid bcc address " + addr + ": " + err.Error())
+			return nil, badRequest("invalid bcc address " + addr + ": " + err.Error())
 		}
 	}
 	if req.Priority != "" && !validPriority(req.Priority) {
-		return badRequest("invalid priority: " + req.Priority + " (must be one of: high, normal, low)")
+		return nil, badRequest("invalid priority: " + req.Priority + " (must be one of: high, normal, low)")
 	}
 
 	// Clone base config and overlay request content.
@@ -120,11 +117,23 @@ func (s *Server) sendSMTP(ctx context.Context, req smtpSendRequest, csvLogger lo
 	if req.Priority != "" {
 		cfg.Priority = strings.ToLower(req.Priority)
 	}
+	return &cfg, nil
+}
+
+// sendSMTP validates req against the server's SMTP base config and sends the
+// message. It is transport-agnostic — both the REST handler and the MCP tool
+// call it. csvLogger may be nil (e.g. stdio MCP mode), in which case no result
+// row is written; the underlying SendMail tolerates a nil logger.
+func (s *Server) sendSMTP(ctx context.Context, req smtpSendRequest, csvLogger logger.Logger) *sendError {
+	cfg, se := s.prepareSMTP(req)
+	if se != nil {
+		return se
+	}
 
 	sendCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 
-	if err := smtp.SendMail(sendCtx, &cfg, csvLogger, s.logger); err != nil {
+	if err := smtp.SendMail(sendCtx, cfg, csvLogger, s.logger); err != nil {
 		s.logger.Error("SMTP sendmail failed", "error", err)
 		return internalError("send failed")
 	}

@@ -27,6 +27,16 @@ func (s *Server) handleSMTPSendMail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if s.queue != nil {
+		id, se := s.enqueueSMTP(r.Context(), req)
+		if se != nil {
+			writeSendError(w, se)
+			return
+		}
+		writeJSON(w, http.StatusAccepted, apiResponse{Status: "queued", ID: id})
+		return
+	}
+
 	csvLogger := newServeCSVLogger(s.logger, "smtp-sendmail")
 	if csvLogger != nil {
 		defer func() { _ = csvLogger.Close() }()

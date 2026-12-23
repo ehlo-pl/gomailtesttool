@@ -9,6 +9,7 @@ import (
 	"net/smtp"
 	"net/textproto"
 	"strings"
+	"time"
 
 	"github.com/Azure/go-ntlmssp"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/network"
@@ -25,6 +26,7 @@ import (
 // SMTPClient wraps SMTP connection with enhanced diagnostics.
 type SMTPClient struct {
 	conn         net.Conn
+	netConn      net.Conn // TCP connection below conn
 	reader       *bufio.Reader
 	host         string
 	port         int
@@ -127,6 +129,8 @@ func (c *SMTPClient) Connect(ctx context.Context) error {
 		return fmt.Errorf("failed to connect: %w", err)
 	}
 
+	netConn := conn
+
 	// SMTPS mode: perform immediate TLS handshake before any SMTP protocol
 	if c.config.SMTPS {
 		c.debugLogMessage("SMTPS mode: Performing immediate TLS handshake...")
@@ -161,6 +165,7 @@ func (c *SMTPClient) Connect(ctx context.Context) error {
 	}
 
 	c.conn = conn
+	c.netConn = netConn
 	c.reader = bufio.NewReader(conn)
 
 	// Read banner (220 response) with timeout
@@ -282,6 +287,18 @@ func (c *SMTPClient) StartTLS(tlsConfig *tls.Config) (*tls.ConnectionState, erro
 	return &state, nil
 }
 
+// replyTimeout limits one read or write during AUTH and the mail transaction,
+// so a server that stops answering cannot block the caller forever. It is long
+// because a server may scan the content before it confirms the message.
+const replyTimeout = 5 * time.Minute
+
+// abortOnDone closes the connection when ctx ends, which interrupts a read or
+// write in progress. The returned function ends the watch.
+func (c *SMTPClient) abortOnDone(ctx context.Context) func() bool {
+	conn := c.netConn
+	return context.AfterFunc(ctx, func() { _ = conn.Close() })
+}
+
 // connWrapper wraps our existing buffered reader and connection into an io.ReadWriteCloser
 // This allows us to reuse the existing buffer while creating a proper textproto.Conn
 type connWrapper struct {
@@ -290,10 +307,12 @@ type connWrapper struct {
 }
 
 func (cw *connWrapper) Read(p []byte) (n int, err error) {
+	_ = cw.conn.SetReadDeadline(time.Now().Add(replyTimeout))
 	return cw.reader.Read(p)
 }
 
 func (cw *connWrapper) Write(p []byte) (n int, err error) {
+	_ = cw.conn.SetWriteDeadline(time.Now().Add(replyTimeout))
 	return cw.conn.Write(p)
 }
 

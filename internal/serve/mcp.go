@@ -45,6 +45,13 @@ func (s *Server) newMCPServer() *mcp.Server {
 		Description: "Send an email via the Gmail API (Google Workspace) using the server's configured Gmail credentials. The message is sent as the configured mailbox; attachments are not supported.",
 	}, s.mcpGmailSendMail)
 
+	if s.queue != nil {
+		mcp.AddTool(srv, &mcp.Tool{
+			Name:        "queue_status",
+			Description: "Show the delivery state of a message queued by smtp_sendmail, or the totals of the queue when no id is given.",
+		}, s.mcpQueueStatus)
+	}
+
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "list_backends",
 		Description: "Report which send backends (SMTP, Microsoft Graph, EWS, Gmail) are configured and available on this server.",
@@ -58,6 +65,13 @@ func (s *Server) newMCPServer() *mcp.Server {
 // (nil) for MCP calls: in stdio mode the logger's "Logging to:" stdout banner
 // would corrupt the JSON-RPC channel, and the send core tolerates nil.
 func (s *Server) mcpSMTPSendMail(ctx context.Context, _ *mcp.CallToolRequest, req smtpSendRequest) (*mcp.CallToolResult, any, error) {
+	if s.queue != nil {
+		id, se := s.enqueueSMTP(ctx, req)
+		if se != nil {
+			return toolError(se.msg), nil, nil
+		}
+		return toolText("Email queued for delivery via SMTP, id " + id + ". Use queue_status with this id to check the delivery."), nil, nil
+	}
 	if se := s.sendSMTP(ctx, req, nil); se != nil {
 		return toolError(se.msg), nil, nil
 	}

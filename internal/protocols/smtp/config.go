@@ -56,6 +56,10 @@ type Config struct {
 	MessageID         string   // Optional complete Message-ID value (without angle brackets)
 	MessageIDSuffix   string   // Optional domain to use after @ in the generated Message-ID
 
+	// Persistent queue (sendmail)
+	Queue   bool   // Store the message in the queue instead of sending it
+	QueueDB string // Queue database file; empty means the default location
+
 	// Runtime state filled by resolveTemplate for an .eml --template (not flags)
 	RawMessage   []byte // Rendered EML message injected verbatim into DATA
 	RawMessageID string // Message-ID parsed from the rendered EML (for logging)
@@ -212,6 +216,8 @@ func BindEnvs(v *viper.Viper) {
 		"header":            "SMTPHEADER",
 		"messageid":         "SMTPMESSAGEID",
 		"messageidsuffix":   "SMTPMESSAGEIDSUFFIX",
+		"queue":             "SMTPQUEUE",
+		"queue-db":          "GOMAILTEST_QUEUE_DB",
 	}
 	for key, env := range bindings {
 		_ = v.BindEnv(key, env)
@@ -339,6 +345,8 @@ func ConfigFromViper(v *viper.Viper) *Config {
 		OutputFormat:      outputFormat,
 		LogFormat:         logFormat,
 		RateLimit:         v.GetFloat64("ratelimit"),
+		Queue:             v.GetBool("queue"),
+		QueueDB:           v.GetString("queue-db"),
 	}
 }
 
@@ -487,6 +495,9 @@ func validateConfiguration(config *Config) error {
 		}
 
 	case ActionSendMail:
+		if err := validateQueue(config); err != nil {
+			return err
+		}
 		if _, err := mimebuilder.ResolveMessageID(config.MessageID, config.MessageIDSuffix, generateMessageID(config.Host)); err != nil {
 			return err
 		}

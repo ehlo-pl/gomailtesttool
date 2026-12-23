@@ -7,6 +7,7 @@ import (
 	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/version"
 	"github.com/ehlo-pl/gomailtesttool/internal/devtools"
+	"github.com/ehlo-pl/gomailtesttool/internal/queuecmd"
 	"github.com/ehlo-pl/gomailtesttool/internal/serve"
 )
 
@@ -43,6 +44,7 @@ func init() {
 
 	rootCmd.AddCommand(devtools.NewCmd())
 	rootCmd.AddCommand(serve.NewCmd())
+	rootCmd.AddCommand(queuecmd.NewCmd())
 	// Protocol sub-commands are registered via per-protocol files
 	// (protocols_smtp.go, protocols_imap.go, etc.) that use build tags
 	// to support protocol-subset builds. See BUILD.md for details.

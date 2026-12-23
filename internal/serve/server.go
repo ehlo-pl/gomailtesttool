@@ -31,6 +31,7 @@ type Server struct {
 	gmailBase   *gmail.Config                  // nil when GMAIL env vars are absent
 	gmailSvc    *gmailapi.Service              // nil when gmailBase is nil
 	logger      *slog.Logger
+	queue       *mailQueue // nil unless UseQueue was called: SMTP requests are then sent at once
 }
 
 // New creates a Server. smtpBase, msgraphBase, ewsBase and gmailBase may be nil
@@ -91,6 +92,8 @@ func (s *Server) handler() http.Handler {
 	mux.HandleFunc("POST /msgraph/sendmail", s.handleMsgraphSendMail)
 	mux.HandleFunc("POST /ews/sendmail", s.handleEWSSendMail)
 	mux.HandleFunc("POST /gmail/sendmail", s.handleGmailSendMail)
+	mux.HandleFunc("GET /queue", s.handleQueueStatus)
+	mux.HandleFunc("GET /queue/{id}", s.handleQueuedMessage)
 
 	// Mount the MCP server over Streamable HTTP alongside the REST API. The
 	// methods are registered explicitly (POST send, GET SSE stream, DELETE
@@ -150,6 +153,7 @@ func (s *Server) handleSummary(w http.ResponseWriter, r *http.Request) {
 			{Method: "POST", Path: "/msgraph/sendmail", Description: "Send email via Microsoft Graph (X-API-Key required)", Available: s.msgraphBase != nil && s.graphClient != nil},
 			{Method: "POST", Path: "/ews/sendmail", Description: "Send email via EWS (X-API-Key required)", Available: s.ewsBase != nil},
 			{Method: "POST", Path: "/gmail/sendmail", Description: "Send email via the Gmail API (X-API-Key required)", Available: s.gmailBase != nil && s.gmailSvc != nil},
+			{Method: "GET", Path: "/queue", Description: "Queue totals; /queue/{id} shows one message (X-API-Key required)", Available: s.queue != nil},
 			{Method: "POST", Path: "/mcp", Description: "MCP (Streamable HTTP) endpoint exposing the sendmail tools (X-API-Key required)", Available: s.config.EnableMCP},
 		},
 	})
@@ -186,6 +190,7 @@ func newServeCSVLogger(slogger *slog.Logger, action string) logger.Logger {
 type apiResponse struct {
 	Status  string `json:"status"`
 	Message string `json:"message,omitempty"`
+	ID      string `json:"id,omitempty"` // queue ID of a queued message
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

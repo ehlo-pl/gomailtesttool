@@ -37,3 +37,16 @@ type Sender interface {
 	Send(ctx context.Context, m Message) (Result, error)
 	Close() error
 }
+
+// Disposition tells a queue what to do with a message whose Send failed.
+type Disposition int
+
+const (
+	// Temporary: the message may succeed later.
+	Temporary Disposition = iota
+	// Permanent: the server refused the message; sending it again is pointless.
+	Permanent
+	// Setup: no usable session (connection, TLS, authentication). The message
+	// itself was never offered to the server.
+	Setup
+)

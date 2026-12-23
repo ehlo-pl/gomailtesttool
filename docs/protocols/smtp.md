@@ -231,6 +231,8 @@ vars). `teststarttls` requires either STARTTLS or `--smtps` to test, so
 | `--body-categories` | Comma-separated Wikipedia categories for `--body-source wikipedia` (`Category:` prefix optional); empty uses the built-in list of FA-Class technology and science categories (sendmail) | `SMTPBODYCATEGORIES` |
 | `--messageid` | Complete Message-ID value to use | `SMTPMESSAGEID` |
 | `--messageidsuffix` | Domain suffix for the generated Message-ID | `SMTPMESSAGEIDSUFFIX` |
+| `--queue` | Store the message in the [persistent queue](../queue.md) instead of sending it | `SMTPQUEUE` |
+| `--queue-db` | Queue database file | `GOMAILTEST_QUEUE_DB` |
 | `--attachments` | Comma-separated file paths to attach | `SMTPATTACHMENTS` |
 | `--inline-attachments` | Comma-separated file paths to embed inline via `cid:<filename>` | `SMTPINLINEATTACHMENTS` |
 | `--header` | Custom header in `"Name: Value"` form (repeatable); when set via env var use comma-separated values (avoid commas in header values) | `SMTPHEADER` |

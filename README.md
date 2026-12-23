@@ -298,6 +298,7 @@ Use [DMARCanalyzer](apps/DMARCanalyzer/README.md) as a collection/reporting exam
 
 ### Protocol Docs
 - [docs/actions/](docs/actions/README.md) — common actions compared across protocols
+- [docs/queue.md](docs/queue.md) — persistent message queue for SMTP
 - [docs/protocols/smtp.md](docs/protocols/smtp.md) — SMTP tool
 - [docs/protocols/imap.md](docs/protocols/imap.md) — IMAP tool
 - [docs/protocols/pop3.md](docs/protocols/pop3.md) — POP3 tool
