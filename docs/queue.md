@@ -17,6 +17,8 @@ Write the mode with an equals sign: `--queue=off`. Environment variables and con
 - an SMTP 4xx reply, HTTP 429 or 503, EWS `ErrorServerBusy`, Gmail rate limits, JMAP `rateLimit` or `serverUnavailable`
 - a connection that was refused, timed out or broke before the message was transferred
 
+On the command line, Microsoft Graph and Gmail requests are first repeated as with `--queue=off`; the message is queued only if that does not help.
+
 Everything else is reported as an error: permanent refusals, a wrong login, 401 and 403, certificate errors, unknown host names, other HTTP 5xx codes, invalid messages, and a connection lost after the transfer, because the server may have accepted the message.
 
 **On the command line** a message queued by `auto` is *not delivered yet*. The command prints that together with the queue ID, the error, whether a worker is active, and the command that delivers it. The exit code is **75**. With `--quiet` only the queue ID is printed; `--oneline` and the result log show the status `QUEUED` with the error. If the message cannot be stored either, the original error is reported with exit code 1. `smtp sendmail --use-mx` never queues.
@@ -63,7 +65,7 @@ Each message records its route. A worker delivers only messages with its own rou
 
 | Protocol | Route | Must match between `sendmail` and the worker |
 |----------|-------|------|
-| SMTP | `host:port` | `--host`, `--port`, `--address` |
+| SMTP | `host:port`, with a login `user@host:port` | `--host`, `--port`, `--username`, `--address` |
 | Microsoft Graph | `msgraph:mailbox` | `--mailbox` |
 | EWS | `ews:user@host:port` | `--host`, `--port`, `--username` (`DOMAIN\user` and `user@domain` are different) |
 | Gmail | `gmail:mailbox` | `--mailbox` |
@@ -86,21 +88,24 @@ The default database location depends on the user account. If `serve` runs under
 
 ## Delivery
 
-`--queue-workers` messages are sent in parallel for each configured backend. An SMTP worker keeps its connection open, for up to 100 messages or 30 idle seconds; `SMTPRATELIMIT` applies to all SMTP workers together. If the server limits parallel connections or requests, lower `--queue-workers`.
+`--queue-workers` messages are sent in parallel for each configured backend. An SMTP worker keeps its connection open, for up to 100 messages or 30 idle seconds; `SMTPRATELIMIT` applies to all SMTP workers together and counts messages, not the commands that open a connection. If the server limits parallel connections or requests, lower `--queue-workers`.
 
 A message is submitted as `sendmail` would submit it directly. Only JMAP differs: the complete message is imported, as with `--messageid`, so that its Message-ID is known.
 
 | Failure | What happens |
 |---------|--------------|
 | Server overloaded or throttling: SMTP 421, 4.3.x or a plain 452, HTTP 429 or 503, EWS `ErrorServerBusy`, JMAP `rateLimit` or `serverUnavailable` | The whole route is paused for 1, 2, 4, 8, then 16 minutes. No attempt is counted |
-| No connection, certificate problem, login or access refused (HTTP 401, 403, 404) | The whole route is paused for 1 second, doubling up to 1024 seconds (17 minutes). No attempt is counted |
+| No connection, certificate problem | The whole route is paused for 1 second, doubling up to 1024 seconds (17 minutes). No attempt is counted |
+| Login or access refused (HTTP 401, 403, 404) | The whole route is paused for 15, 30, then 60 minutes, so that a wrong password does not lock the account. No attempt is counted |
 | Other temporary refusal (SMTP 4xx such as greylisting, other HTTP 5xx), or connection lost during a message | Only this message waits: 1, 2, 4, 8, 16, 32, then every 64 minutes |
 | Permanent refusal (SMTP 5xx, other HTTP 4xx, EWS or JMAP error) | Failed at once |
 | Not delivered within `--queue-max-age` | Failed (`expired`), also if no worker handles the route |
 
 Waits vary by up to 10%. If the server asks for a longer one (`Retry-After`), that is used, up to 64 minutes.
 
-A pause applies to all workers and processes that use the database. When it ends, one worker tries one message. If the server answers, deliveries continue; otherwise the pause doubles. `queue retry <id>` and a successful direct `sendmail` end a pause early.
+A pause applies to all workers and processes that use the database. When it ends, one worker tries one message. If the server answers, deliveries continue; otherwise the pause doubles. `queue retry <id>` and a successful direct `sendmail` end a pause early, for example after you corrected a password.
+
+Until a worker has delivered its first message over a new connection, the others wait, so a wrong password is tried once and not by every worker.
 
 Messages are not delivered in a fixed order. With `--queue-max-age 0` a message is retried without end.
 

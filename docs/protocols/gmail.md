@@ -159,7 +159,8 @@ gomailtest gmail exportmessages --credentials sa.json --mailbox user@corp.com \
 Searches with the Gmail `rfc822msgid:` and/or `subject:` operators, fetches each
 match in `raw` format, base64url-decodes it, and writes a `.eml` file. Requires
 `gmail.readonly` (the metadata scope cannot return raw content). `--messageid`
-and `--subject` are validated to block search-operator injection; `--search`
+and `--subject` are validated to block search-operator injection (the subject
+is searched as a phrase and cannot contain double quotes); `--search`
 passes a raw Gmail query verbatim and overrides both. `searchandexport` is an
 alias of this action.
 

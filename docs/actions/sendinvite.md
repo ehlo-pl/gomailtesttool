@@ -30,7 +30,6 @@ Variables are the protocol prefix plus the flag name (`EWSTO`, `GMAILSTART`, `MS
 ## Protocol differences
 
 - **msgraph** uses the clock time of `--start` and `--end` as written, in `--timezone`; an offset in the value is not converted. `--bcc` attendees are visible to everyone. `--invite-subject` is deprecated. With no `--subject` the meeting is named `It's testing event`.
-- **msgraph** exits successfully even when creating the event fails: read the console message or the log status.
 - **EWS** and **Gmail** default to the subject `Automated Tool Notification`.
 
 ## Log files

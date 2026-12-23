@@ -117,7 +117,7 @@ gomailtest imap listmail -q --count 50 | cut -f4      # subjects only
 
 - The names are the result log columns in lower case. Empty columns are left out, and values longer than 100 characters are cut.
 - `records` appears when the action logged more than one row, for example one per message. Only columns that are the same in all rows are then shown.
-- `failed` counts rows that report a failure although the action itself succeeded.
+- `failed` counts rows that report a failure when others succeeded.
 - Values with spaces or special characters are in double quotes.
 - Lists, JSON output (`--output json`) and bearer tokens are not printed. Use `--quiet` for the data itself.
 - The exit code is `0` for `SUCCESS`, `1` for `FAILURE` and `75` for `QUEUED` (`sendmail` only: not delivered yet). The result log file is still written.

@@ -145,7 +145,7 @@ gomailtest imap exportmessages --host imap.example.com --username user@example.c
 | `--address` | Optional: connect to this IP/host instead of --host (e.g. behind a load balancer); --host is still used for SNI/certificate checks and auth | `IMAPADDRESS` | — |
 | `--ipv4` | Force IPv4: resolve --host/--address to an A record and connect over IPv4 | `IMAPIPV4` | false |
 | `--ipv6` | Force IPv6: resolve --host/--address to an AAAA record and connect over IPv6 | `IMAPIPV6` | false |
-| `--proxy` | HTTP/HTTPS proxy URL | `IMAPPROXY` | — |
+| `--proxy` | HTTP/HTTPS/SOCKS5 proxy URL | `IMAPPROXY` | — |
 | `--maxretries` | Maximum retry attempts | `IMAPMAXRETRIES` | 3 |
 | `--retrydelay` | Retry delay (milliseconds) | `IMAPRETRYDELAY` | 2000 |
 | `--ratelimit` | Max requests per second (0 = unlimited) | `IMAPRATELIMIT` | 0 |

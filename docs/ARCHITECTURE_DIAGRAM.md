@@ -340,7 +340,7 @@ queue.Pool, one per configured backend, in 'serve' or 'queue run'
 send.Sender of the protocol package ──► mail server or API
 ```
 
-- **Route:** each message records its server or account, for example `host:port` or `msgraph:mailbox`. A worker claims only messages of its own route.
+- **Route:** each message records its server or account, for example `user@host:port` or `msgraph:mailbox`. A worker claims only messages of its own route.
 - **Claims:** a claim is a 6-minute lease with an owner token. If a worker dies, another one takes the message over. Delivery is therefore *at least once*.
 - **Failures:** the protocol package classifies each error as a `send.Verdict`:
 
@@ -351,7 +351,8 @@ send.Sender of the protocol package ──► mail server or API
 | `Deferred` | queued | message waits, 1 to 64 minutes |
 | `Overloaded` | queued | route pauses, 1 to 16 minutes |
 | `Unreachable` | queued | route pauses, 1 second to 17 minutes |
-| `Setup` (login, TLS, configuration) | error | route pauses, 1 second to 17 minutes |
+| `Setup` (TLS, unknown host, configuration) | error | route pauses, 1 second to 17 minutes |
+| `Refused` (login or access) | error | route pauses, 15 to 60 minutes |
 
 - **After a pause,** one worker tries one message. The pause applies to all processes that use the database.
 - **Durability:** WAL mode. Storing a message is synced to disk before it is confirmed; the other updates are not, so a power failure can repeat a delivery but not lose a message.
@@ -390,7 +391,7 @@ handlers.go
 handlers_respondmeeting.go → respondMeeting
 ```
 
-Throttling and temporary errors (HTTP 429, 503, 504) are retried, with the server's `Retry-After`, up to 5 minutes. Queue workers leave this to the queue.
+Throttling and temporary errors (HTTP 429, 503, 504) are retried, with the server's `Retry-After`, up to 5 minutes. `serve` and the queue workers leave this to the queue.
 
 ### gmail
 
@@ -487,7 +488,7 @@ internal/common/
   ├── logger/        CSV and JSON result logs, slog
   ├── mailbox/       interface: find a message in inbox or junk and act on it
   ├── mime/          builds messages, generates Message-IDs
-  ├── network/       IPv4/IPv6 selection, MX lookup
+  ├── network/       connections, also through a proxy; IPv4/IPv6 selection, MX lookup
   ├── oneline/       --oneline mode
   ├── probe/         probe messages of testmailflow and hybridtest
   ├── quiet/         --quiet mode

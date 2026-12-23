@@ -36,6 +36,12 @@ The two axes are separate on purpose, so some problems appear in both. Each axis
 
 The numbers are report and finding, for example "Spec 2.1" is finding 1 of Spec report 2.
 
+## Status
+
+All findings in the table are fixed in the working tree, except **Spec 3.1** (EWS `--mailbox`), which needs a decision: add impersonation, or correct the documentation. The same fixes were made for the other protocols with the same fault. Also fixed: Standards 2.5 (JMAP file names) and 2.6 in Spec 2 (POP3), Spec 1.4 (`SMTPRATELIMIT`).
+
+The findings outside the table are open.
+
 ## Standards
 
 ### Standards 1: Core, queue, serve, devtools

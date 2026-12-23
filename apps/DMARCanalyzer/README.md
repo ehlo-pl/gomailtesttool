@@ -77,7 +77,7 @@ All authentication and connection flags are those of `gomailtest <protocol>` and
 | `--overlap` | Re-scan window before the previous run (default `2d`) to catch late delivery. Already-downloaded messages are never fetched again. |
 | `--subject` | Case-insensitive subject substring filter (e.g. `Report domain`). |
 | `--query` | Gmail only: raw Gmail search added to the filter (e.g. `has:attachment`). |
-| `--max` | Download at most N messages. |
+| `--max` | Download at most N messages. If the limit is reached, the next run continues in the same time window. |
 | `--extract` | Extract right after download (default `true`). |
 | `--delete-after --yes` | Delete the server copy **only for messages whose aggregate report was stored** (status ok or duplicate). Graph: moved to Deleted Items; Gmail: moved to Trash; IMAP: `\Deleted` + expunge (UIDPLUS-safe); POP3: `DELE`, committed on `QUIT`. |
 
