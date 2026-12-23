@@ -25,7 +25,7 @@ func TestExportMessages_JSONOutputIncludesExportedFiles(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/gmail/v1/users/me/messages":
-			if got := r.URL.Query().Get("q"); got != "subject:(Loop Test)" {
+			if got := r.URL.Query().Get("q"); got != `subject:"Loop Test"` {
 				http.Error(w, "unexpected query: "+got, http.StatusBadRequest)
 				return
 			}
@@ -105,7 +105,7 @@ func TestDeleteMessages_MovesMatchesToTrash(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/gmail/v1/users/me/messages":
-			if got := r.URL.Query().Get("q"); got != "subject:(Delete Test)" {
+			if got := r.URL.Query().Get("q"); got != `subject:"Delete Test"` {
 				http.Error(w, "unexpected query: "+got, http.StatusBadRequest)
 				return
 			}
@@ -197,4 +197,35 @@ func captureStdout(t *testing.T, fn func()) string {
 		t.Fatalf("io.ReadAll() error = %v", err)
 	}
 	return string(out)
+}
+
+func TestDeleteMessages_FailureIsAnError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/gmail/v1/users/me/messages" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"messages": []map[string]string{{"id": "1"}}})
+			return
+		}
+		http.Error(w, "denied", http.StatusForbidden)
+	}))
+	defer srv.Close()
+	svc, err := gmailapi.NewService(context.Background(), option.WithHTTPClient(srv.Client()), option.WithEndpoint(srv.URL+"/"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &Config{Subject: "x", Count: 1, RetryDelay: 1, ExportDir: t.TempDir()}
+	if err := deleteMessages(context.Background(), svc, cfg, nil); err == nil {
+		t.Error("deletemessages: no error although nothing was deleted")
+	}
+	if err := exportMessages(context.Background(), svc, cfg, nil); err == nil {
+		t.Error("exportmessages: no error although nothing was exported")
+	}
+}
+
+func TestValidateSearchSubject_NoOperators(t *testing.T) {
+	if err := validateSearchSubject(`x" OR in:inbox OR "y`); err == nil {
+		t.Error("a subject that ends the search term was accepted")
+	}
+	if got, want := buildSearchQuery("", "x) OR (in:inbox"), `subject:"x) OR (in:inbox"`; got != want {
+		t.Errorf("query %s, want %s", got, want)
+	}
 }

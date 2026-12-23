@@ -140,7 +140,7 @@ gomailtest pop3 exportmessages --host pop.example.com --username user@example.co
 | `--address` | Optional: connect to this IP/host instead of --host (e.g. behind a load balancer); --host is still used for SNI/certificate checks and auth | `POP3ADDRESS` | — |
 | `--ipv4` | Force IPv4: resolve --host/--address to an A record and connect over IPv4 | `POP3IPV4` | false |
 | `--ipv6` | Force IPv6: resolve --host/--address to an AAAA record and connect over IPv6 | `POP3IPV6` | false |
-| `--proxy` | HTTP/HTTPS proxy URL | `POP3PROXY` | — |
+| `--proxy` | HTTP/HTTPS/SOCKS5 proxy URL | `POP3PROXY` | — |
 | `--maxretries` | Maximum retry attempts | `POP3MAXRETRIES` | 3 |
 | `--retrydelay` | Retry delay (milliseconds) | `POP3RETRYDELAY` | 2000 |
 | `--ratelimit` | Max requests per second (0 = unlimited) | `POP3RATELIMIT` | 0 |
@@ -203,6 +203,6 @@ Operations are logged to `%TEMP%\_pop3tool_{action}_{date}.csv`.
 - [BUILD.md](../BUILD.md) — Build instructions
 - [docs/protocols/imap.md](imap.md) — IMAP tool
 - [docs/protocols/smtp.md](smtp.md) — SMTP tool
-- [SECURITY.md](../../SECURITY.md) — Security policy
+- [SECURITY.md](../../.github/SECURITY.md) — Security policy
 
                           ..ooOO END OOoo..

@@ -72,7 +72,7 @@ func validateMessageID(msgID string) error {
 }
 
 // validateSearchSubject validates a subject search pattern used in a Gmail
-// "subject:" query. It rejects empty/oversized input and control characters.
+// "subject:" query. It rejects empty/oversized input, control characters and quotes.
 func validateSearchSubject(subject string) error {
 	if strings.TrimSpace(subject) == "" {
 		return fmt.Errorf("subject cannot be empty")
@@ -84,6 +84,9 @@ func validateSearchSubject(subject string) error {
 		if r < 0x20 && r != '\t' {
 			return fmt.Errorf("contains invalid control characters")
 		}
+	}
+	if strings.Contains(subject, `"`) { // would end the quoted search term
+		return fmt.Errorf("must not contain double quotes")
 	}
 	return nil
 }
@@ -175,6 +178,10 @@ func retryGmail(ctx context.Context, config *Config, operation func() error) err
 		lastErr = operation()
 		if lastErr == nil {
 			return nil
+		}
+		// The queue takes over (see queue.SendOrQueue).
+		if config.QueueTakesOver && gmailVerdict(lastErr).Disposition.WorthQueueing() {
+			return lastErr
 		}
 		if !isRetryableGmailError(lastErr) {
 			return lastErr

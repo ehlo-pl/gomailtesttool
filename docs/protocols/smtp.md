@@ -231,6 +231,9 @@ vars). `teststarttls` requires either STARTTLS or `--smtps` to test, so
 | `--body-categories` | Comma-separated Wikipedia categories for `--body-source wikipedia` (`Category:` prefix optional); empty uses the built-in list of FA-Class technology and science categories (sendmail) | `SMTPBODYCATEGORIES` |
 | `--messageid` | Complete Message-ID value to use | `SMTPMESSAGEID` |
 | `--messageidsuffix` | Domain suffix for the generated Message-ID | `SMTPMESSAGEIDSUFFIX` |
+| `--queue` | `auto` (default), `always` or `off`: when to store the message in the [persistent queue](../queue.md) | `SMTPQUEUE` |
+| `--queue-db` | Queue database file | `GOMAILTEST_QUEUE_DB` |
+| `--queue-max-age` | Give up on a queued message after this time (default `24h`) | `GOMAILTEST_QUEUE_MAX_AGE` |
 | `--attachments` | Comma-separated file paths to attach | `SMTPATTACHMENTS` |
 | `--inline-attachments` | Comma-separated file paths to embed inline via `cid:<filename>` | `SMTPINLINEATTACHMENTS` |
 | `--header` | Custom header in `"Name: Value"` form (repeatable); when set via env var use comma-separated values (avoid commas in header values) | `SMTPHEADER` |
@@ -291,7 +294,7 @@ View captured emails at [http://localhost:8025](http://localhost:8025).
 ## Related Documentation
 
 - [BUILD.md](../BUILD.md) — Build instructions
-- [SECURITY.md](../../SECURITY.md) — Security policy
+- [SECURITY.md](../../.github/SECURITY.md) — Security policy
 - [TROUBLESHOOTING.md](../TROUBLESHOOTING.md) — Common issues
 
                           ..ooOO END OOoo..

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/ehlo-pl/gomailtesttool/internal/common/email"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	mimebuilder "github.com/ehlo-pl/gomailtesttool/internal/common/mime"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/network"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/oneline"
@@ -13,6 +14,7 @@ import (
 	"github.com/ehlo-pl/gomailtesttool/internal/common/template"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/validation"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/wikicontent"
+	"github.com/ehlo-pl/gomailtesttool/internal/queue"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -55,6 +57,10 @@ type Config struct {
 	TemplateVars      []string // Template variables in "key=value" form, referenced as {{.key}}
 	MessageID         string   // Optional complete Message-ID value (without angle brackets)
 	MessageIDSuffix   string   // Optional domain to use after @ in the generated Message-ID
+
+	// Persistent queue (sendmail)
+	Queue    queue.SendOptions // sendmail: when to store the message in the persistent queue
+	Prepared *queue.Message    // Runtime state: send this message, already built from the other fields
 
 	// Runtime state filled by resolveTemplate for an .eml --template (not flags)
 	RawMessage   []byte // Rendered EML message injected verbatim into DATA
@@ -212,6 +218,9 @@ func BindEnvs(v *viper.Viper) {
 		"header":            "SMTPHEADER",
 		"messageid":         "SMTPMESSAGEID",
 		"messageidsuffix":   "SMTPMESSAGEIDSUFFIX",
+		"queue":             "SMTPQUEUE",
+		"queue-db":          "GOMAILTEST_QUEUE_DB",
+		"queue-max-age":     "GOMAILTEST_QUEUE_MAX_AGE",
 	}
 	for key, env := range bindings {
 		_ = v.BindEnv(key, env)
@@ -339,6 +348,7 @@ func ConfigFromViper(v *viper.Viper) *Config {
 		OutputFormat:      outputFormat,
 		LogFormat:         logFormat,
 		RateLimit:         v.GetFloat64("ratelimit"),
+		Queue:             queue.SendOptionsFrom(v),
 	}
 }
 
@@ -434,6 +444,10 @@ func validateConfiguration(config *Config) error {
 		return fmt.Errorf("invalid port: %w", err)
 	}
 
+	if err := logger.ValidateLogFormat(config.LogFormat); err != nil {
+		return err
+	}
+
 	// Validate proxy URL (if provided)
 	if err := validation.ValidateProxyURL(config.ProxyURL); err != nil {
 		return fmt.Errorf("invalid proxy URL: %w", err)
@@ -487,6 +501,9 @@ func validateConfiguration(config *Config) error {
 		}
 
 	case ActionSendMail:
+		if err := validateQueue(config); err != nil {
+			return err
+		}
 		if _, err := mimebuilder.ResolveMessageID(config.MessageID, config.MessageIDSuffix, generateMessageID(config.Host)); err != nil {
 			return err
 		}

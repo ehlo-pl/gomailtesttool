@@ -12,9 +12,11 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Azure/go-ntlmssp"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/network"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/send"
 	tlsutil "github.com/ehlo-pl/gomailtesttool/internal/common/tls"
 )
 
@@ -27,12 +29,19 @@ const (
     xmlns:t="http://schemas.microsoft.com/exchange/services/2006/types"
     xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
   <soap:Header>
-    <t:RequestServerVersion Version="Exchange2013_SP1" />
+    <t:RequestServerVersion Version="Exchange2013_SP1" />%s
   </soap:Header>
   <soap:Body>
 %s
   </soap:Body>
 </soap:Envelope>`
+
+	impersonationHeader = `
+    <t:ExchangeImpersonation>
+      <t:ConnectingSID>
+        <t:SmtpAddress>%s</t:SmtpAddress>
+      </t:ConnectingSID>
+    </t:ExchangeImpersonation>`
 
 	autodiscoverEnvelope = `<?xml version="1.0" encoding="utf-8"?>
 <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"
@@ -81,20 +90,20 @@ func NewEWSClient(config *Config) (*EWSClient, error) {
 		TLSClientConfig: tlsCfg,
 	}
 
-	// Resolve to a specific address family if --ipv4/--ipv6 was requested
-	if config.IPv4Only || config.IPv6Only {
-		dialer := &net.Dialer{}
-		baseTransport.DialContext = func(ctx context.Context, dialNetwork, addr string) (net.Conn, error) {
-			host, port, err := net.SplitHostPort(addr)
-			if err != nil {
-				return dialer.DialContext(ctx, dialNetwork, addr)
-			}
-			host, err = network.ResolveForDial(ctx, host, config.IPv4Only, config.IPv6Only)
-			if err != nil {
-				return nil, err
-			}
-			return dialer.DialContext(ctx, dialNetwork, net.JoinHostPort(host, port))
+	// The dialer gives up before the whole request does, so that a connection
+	// that never came about can be told from one that was lost.
+	dialer := &net.Dialer{Timeout: dialTimeout(config.Timeout)}
+	baseTransport.DialContext = func(ctx context.Context, dialNetwork, addr string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil || !config.IPv4Only && !config.IPv6Only {
+			return dialer.DialContext(ctx, dialNetwork, addr)
 		}
+		// Resolve to a specific address family if --ipv4/--ipv6 was requested
+		host, err = network.ResolveForDial(ctx, host, config.IPv4Only, config.IPv6Only)
+		if err != nil {
+			return nil, err
+		}
+		return dialer.DialContext(ctx, dialNetwork, net.JoinHostPort(host, port))
 	}
 
 	if config.ProxyURL != "" {
@@ -136,6 +145,16 @@ func NewEWSClient(config *Config) (*EWSClient, error) {
 	}, nil
 }
 
+// dialTimeout returns the time for connecting within a request limit, which may
+// be 0 for none.
+func dialTimeout(request time.Duration) time.Duration {
+	const usual = 15 * time.Second
+	if request <= 0 {
+		return usual
+	}
+	return min(usual, request*3/4)
+}
+
 // Probe performs an HTTP GET to the EWS endpoint without credentials.
 // Returns the HTTP response (or nil on network error) and any connection-level error.
 // HTTP 401/403 are valid "server alive" responses — only network errors are returned as error.
@@ -154,7 +173,8 @@ func (c *EWSClient) Probe(ctx context.Context) (*http.Response, error) {
 	return resp, nil
 }
 
-// SendSOAP wraps body in an EWS SOAP envelope, applies auth, and POSTs to the EWS URL.
+// SendSOAP wraps body in an EWS SOAP envelope, applies auth, and POSTs to the
+// EWS URL. The request acts as the configured mailbox (see Config.impersonated).
 func (c *EWSClient) SendSOAP(ctx context.Context, soapBody string) ([]byte, error) {
 	return c.SendSOAPAction(ctx, soapBody, `""`)
 }
@@ -163,7 +183,11 @@ func (c *EWSClient) SendSOAP(ctx context.Context, soapBody string) ([]byte, erro
 // operations (e.g. GetUserAvailability) require the full action URI on certain
 // Exchange versions.
 func (c *EWSClient) SendSOAPAction(ctx context.Context, soapBody, soapAction string) ([]byte, error) {
-	payload := fmt.Sprintf(soapEnvelope, soapBody)
+	impersonation, mailbox := "", c.config.impersonated()
+	if mailbox != "" {
+		impersonation = fmt.Sprintf(impersonationHeader, xmlEscape(mailbox))
+	}
+	payload := fmt.Sprintf(soapEnvelope, impersonation, soapBody)
 	req, err := http.NewRequestWithContext(ctx, "POST", c.ewsURL, bytes.NewBufferString(payload))
 	if err != nil {
 		return nil, err
@@ -196,7 +220,10 @@ func (c *EWSClient) SendSOAPAction(ctx context.Context, soapBody, soapAction str
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %s", resp.Status)
+		if mailbox != "" && impersonationRefused(respBody) {
+			return nil, send.NewStatusError(resp, respBody, "HTTP %s: the account may not act as %s; it needs the ApplicationImpersonation role", resp.Status, mailbox)
+		}
+		return nil, send.NewStatusError(resp, respBody, "HTTP %s", resp.Status)
 	}
 
 	return respBody, nil

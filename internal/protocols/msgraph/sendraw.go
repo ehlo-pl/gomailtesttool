@@ -49,7 +49,7 @@ func (s *rawSender) Send(ctx context.Context, m send.Message) (send.Result, erro
 		if err != nil {
 			return err
 		}
-		return s.client.GetAdapter().SendNoContent(ctx, req, nil)
+		return s.client.GetAdapter().SendNoContent(ctx, req, sendMailErrors)
 	})
 	if err != nil {
 		return res, fmt.Errorf("graph sendMail as %s: %w", s.mailbox, enrichGraphAPIError(err, nil, "sendRaw"))

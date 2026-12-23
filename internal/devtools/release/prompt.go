@@ -1,29 +1,57 @@
 package release
 
 import (
-	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
 )
+
+// readLine returns the next line of r without its end. It reads byte by byte:
+// a buffered reader would swallow the answers to the following questions. At
+// the end of the input the error is io.EOF.
+func readLine(r io.Reader) (string, error) {
+	var line []byte
+	b := make([]byte, 1)
+	for {
+		n, err := r.Read(b)
+		if n > 0 {
+			if b[0] == '\n' {
+				return strings.TrimSpace(string(line)), nil
+			}
+			line = append(line, b[0])
+		}
+		if err == io.EOF && len(line) > 0 {
+			return strings.TrimSpace(string(line)), nil
+		}
+		if err != nil {
+			return "", err
+		}
+	}
+}
+
+// errNoAnswer: the end of the input is not an answer, least of all a "yes".
+var errNoAnswer = errors.New("the input ended before the question was answered")
+
+func answer(r io.Reader) (string, error) {
+	line, err := readLine(r)
+	if err == io.EOF {
+		return "", errNoAnswer
+	}
+	return line, err
+}
 
 // PromptLine reads a single line from r after printing the prompt to w.
 func PromptLine(w io.Writer, r io.Reader, prompt string) (string, error) {
 	if _, err := fmt.Fprint(w, prompt); err != nil {
 		return "", err
 	}
-	scanner := bufio.NewScanner(r)
-	if scanner.Scan() {
-		return strings.TrimSpace(scanner.Text()), nil
-	}
-	if err := scanner.Err(); err != nil {
-		return "", err
-	}
-	return "", io.EOF
+	return readLine(r)
 }
 
 // PromptYesNo asks a yes/no question and returns true if the user enters y/Y/yes.
-// defaultYes controls what an empty response means.
+// defaultYes controls what an empty response means. The end of the input is an
+// error.
 func PromptYesNo(w io.Writer, r io.Reader, question string, defaultYes bool) (bool, error) {
 	hint := "[y/N]"
 	if defaultYes {
@@ -32,14 +60,11 @@ func PromptYesNo(w io.Writer, r io.Reader, question string, defaultYes bool) (bo
 	if _, err := fmt.Fprintf(w, "%s %s: ", question, hint); err != nil {
 		return false, err
 	}
-	scanner := bufio.NewScanner(r)
-	if !scanner.Scan() {
-		if err := scanner.Err(); err != nil {
-			return false, err
-		}
-		return defaultYes, nil
+	ans, err := answer(r)
+	if err != nil {
+		return false, err
 	}
-	ans := strings.ToLower(strings.TrimSpace(scanner.Text()))
+	ans = strings.ToLower(ans)
 	if ans == "" {
 		return defaultYes, nil
 	}
@@ -68,11 +93,10 @@ func PromptVersion(w io.Writer, r io.Reader, current string) (string, error) {
 		return "", err
 	}
 
-	scanner := bufio.NewScanner(r)
-	if !scanner.Scan() {
-		return nextPatch, nil
+	choice, err := answer(r)
+	if err != nil {
+		return "", err
 	}
-	choice := strings.TrimSpace(scanner.Text())
 
 	switch choice {
 	case "", "1":
@@ -83,10 +107,10 @@ func PromptVersion(w io.Writer, r io.Reader, current string) (string, error) {
 		if _, err := fmt.Fprint(w, "Enter version: "); err != nil {
 			return "", err
 		}
-		if !scanner.Scan() {
-			return "", fmt.Errorf("no version entered")
+		v, err := answer(r)
+		if err != nil {
+			return "", err
 		}
-		v := strings.TrimSpace(scanner.Text())
 		if err := ValidateVersion(v); err != nil {
 			return "", err
 		}
@@ -104,15 +128,11 @@ func PromptVersion(w io.Writer, r io.Reader, current string) (string, error) {
 // Returns nil if no items were entered.
 func PromptLines(w io.Writer, r io.Reader, section string) []string {
 	_, _ = fmt.Fprintf(w, "%s (one item per line, empty line to finish):\n", section)
-	scanner := bufio.NewScanner(r)
 	var items []string
 	for {
 		_, _ = fmt.Fprint(w, "  > ")
-		if !scanner.Scan() {
-			break
-		}
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
+		line, err := readLine(r)
+		if err != nil || line == "" {
 			break
 		}
 		items = append(items, line)

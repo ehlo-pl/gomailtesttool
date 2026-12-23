@@ -82,34 +82,28 @@ func (c *POP3Client) Connect(ctx context.Context) error {
 	}
 	address := net.JoinHostPort(connectHost, fmt.Sprintf("%d", c.port))
 
-	var conn net.Conn
-
-	dialer := &net.Dialer{
-		Timeout: c.config.Timeout,
+	conn, err := network.Dial(ctx, address, c.config.ProxyURL, c.config.Timeout)
+	if err != nil {
+		if c.config.POP3S {
+			return fmt.Errorf("POP3S connection failed: %w", err)
+		}
+		return fmt.Errorf("connection failed: %w", err)
 	}
 
 	if c.config.POP3S {
 		// Implicit TLS (POP3S)
-		tlsConfig := &tls.Config{
+		tlsConn := tls.Client(conn, &tls.Config{
 			ServerName:         c.host,
 			InsecureSkipVerify: c.config.SkipVerify,
 			MinVersion:         tlsutil.ParseTLSVersion(c.config.TLSVersion),
-		}
-		conn, err = tls.DialWithDialer(dialer, "tcp", address, tlsConfig)
-		if err != nil {
+		})
+		if err := tlsutil.Handshake(ctx, tlsConn, c.config.Timeout); err != nil {
+			_ = conn.Close()
 			return fmt.Errorf("POP3S connection failed: %w", err)
 		}
-		// Store TLS state
-		if tlsConn, ok := conn.(*tls.Conn); ok {
-			state := tlsConn.ConnectionState()
-			c.tlsState = &state
-		}
-	} else {
-		// Plain connection
-		conn, err = dialer.DialContext(ctx, "tcp", address)
-		if err != nil {
-			return fmt.Errorf("connection failed: %w", err)
-		}
+		state := tlsConn.ConnectionState()
+		c.tlsState = &state
+		conn = tlsConn
 	}
 
 	c.conn = conn
@@ -298,6 +292,23 @@ func (c *POP3Client) authXOAUTH2(username, accessToken string) error {
 	resp, err := protocol.ReadResponse(c.reader)
 	if err != nil {
 		return fmt.Errorf("failed to read AUTH response: %w", err)
+	}
+	if resp.Continuation {
+		// A refused token: the server sends the reason as a challenge and its
+		// final reply only after an empty answer.
+		reason := resp.Message
+		if decoded, err := base64.StdEncoding.DecodeString(reason); err == nil {
+			reason = string(decoded)
+		}
+		if _, err := c.conn.Write([]byte("\r\n")); err != nil {
+			return fmt.Errorf("XOAUTH2 authentication failed: %q", reason)
+		}
+		if resp, err = protocol.ReadResponse(c.reader); err != nil {
+			return fmt.Errorf("XOAUTH2 authentication failed: %q", reason)
+		}
+		if !resp.Success {
+			return fmt.Errorf("XOAUTH2 authentication failed: %s (%q)", resp.Message, reason)
+		}
 	}
 	if !resp.Success {
 		return fmt.Errorf("XOAUTH2 authentication failed: %s", resp.Message)

@@ -97,7 +97,7 @@ var protectedHeaders = map[string]bool{
 
 // ParseHeaders parses entries of the form "Name: Value" into Headers.
 // Header values are sanitized to strip CR/LF (defense-in-depth against
-// header injection). Returns an error for malformed entries, empty names,
+// header injection). Returns an error for malformed entries, invalid names,
 // or names that collide with protected/managed headers.
 func ParseHeaders(raw []string) ([]Header, error) {
 	headers := make([]Header, 0, len(raw))
@@ -112,6 +112,9 @@ func ParseHeaders(raw []string) ([]Header, error) {
 		if name == "" {
 			return nil, fmt.Errorf("invalid header %q: empty header name", entry)
 		}
+		if !validHeaderName(name) {
+			return nil, fmt.Errorf("invalid header name %q: only printable ASCII characters without spaces are allowed", name)
+		}
 		if protectedHeaders[strings.ToLower(name)] {
 			return nil, fmt.Errorf("header %q cannot be set via --header (managed automatically)", name)
 		}
@@ -119,6 +122,16 @@ func ParseHeaders(raw []string) ([]Header, error) {
 		headers = append(headers, Header{Name: name, Value: SanitizeHeaderValue(value)})
 	}
 	return headers, nil
+}
+
+// validHeaderName reports whether name is an RFC 5322 field name.
+func validHeaderName(name string) bool {
+	for _, r := range name {
+		if r < 33 || r > 126 || r == ':' {
+			return false
+		}
+	}
+	return name != ""
 }
 
 // SanitizeHeaderValue removes CR/LF sequences from a header value to prevent

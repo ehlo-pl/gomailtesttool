@@ -19,6 +19,8 @@ type ewsSendRequest struct {
 	Subject  string   `json:"subject"`
 	Body     string   `json:"body,omitempty"`
 	BodyHTML string   `json:"bodyHTML,omitempty"` // overrides body when set
+
+	IdempotencyKey string `json:"idempotencyKey,omitempty" jsonschema:"optional: repeating a call with the same key and content does not send the email again"`
 }
 
 func (s *Server) handleEWSSendMail(w http.ResponseWriter, r *http.Request) {
@@ -30,15 +32,5 @@ func (s *Server) handleEWSSendMail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	csvLogger := newServeCSVLogger(s.logger, "ews-sendmail")
-	if csvLogger != nil {
-		defer func() { _ = csvLogger.Close() }()
-	}
-
-	if se := s.sendEWS(r.Context(), req, csvLogger); se != nil {
-		writeSendError(w, se)
-		return
-	}
-
-	writeJSON(w, http.StatusOK, apiResponse{Status: "ok"})
+	s.respond(w, r, s.ewsOutgoing(req))
 }

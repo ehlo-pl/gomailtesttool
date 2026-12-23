@@ -197,17 +197,18 @@ type EmailBodyValue struct {
 
 // EmailCreate is the argument map for Email/set create.
 type EmailCreate struct {
-	MailboxIds  map[Id]bool              `json:"mailboxIds"`
-	Keywords    map[string]bool          `json:"keywords,omitempty"`
-	From        []EmailAddress           `json:"from,omitempty"`
-	To          []EmailAddress           `json:"to,omitempty"`
-	Cc          []EmailAddress           `json:"cc,omitempty"`
-	Bcc         []EmailAddress           `json:"bcc,omitempty"`
-	Subject     string                   `json:"subject,omitempty"`
+	MailboxIds  map[Id]bool               `json:"mailboxIds"`
+	Keywords    map[string]bool           `json:"keywords,omitempty"`
+	From        []EmailAddress            `json:"from,omitempty"`
+	To          []EmailAddress            `json:"to,omitempty"`
+	Cc          []EmailAddress            `json:"cc,omitempty"`
+	Bcc         []EmailAddress            `json:"bcc,omitempty"`
+	Subject     string                    `json:"subject,omitempty"`
+	MessageId   []string                  `json:"messageId,omitempty"` // the server makes one if empty
 	BodyValues  map[string]EmailBodyValue `json:"bodyValues,omitempty"`
-	TextBody    []EmailBodyPart          `json:"textBody,omitempty"`
-	HTMLBody    []EmailBodyPart          `json:"htmlBody,omitempty"`
-	Attachments []EmailAttachment        `json:"attachments,omitempty"`
+	TextBody    []EmailBodyPart           `json:"textBody,omitempty"`
+	HTMLBody    []EmailBodyPart           `json:"htmlBody,omitempty"`
+	Attachments []EmailAttachment         `json:"attachments,omitempty"`
 	// Headers are sent as "header:<Name>:asText" properties (RFC 8621 §4.1.3).
 	Headers []email.Header `json:"-"`
 }
@@ -239,12 +240,12 @@ type GetMailboxesResponse struct {
 
 // QueryEmailsResponse represents the response from Email/query.
 type QueryEmailsResponse struct {
-	AccountId      Id     `json:"accountId"`
-	QueryState     string `json:"queryState"`
-	CanCalculateChanges bool `json:"canCalculateChanges"`
-	Position       uint32 `json:"position"`
-	Total          uint32 `json:"total"`
-	Ids            []Id   `json:"ids"`
+	AccountId           Id     `json:"accountId"`
+	QueryState          string `json:"queryState"`
+	CanCalculateChanges bool   `json:"canCalculateChanges"`
+	Position            uint32 `json:"position"`
+	Total               uint32 `json:"total"`
+	Ids                 []Id   `json:"ids"`
 }
 
 // GetEmailsResponse represents the response from Email/get.

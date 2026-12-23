@@ -82,7 +82,7 @@ The column names are the CSV header row and the JSON keys (plus `timestamp`). Th
 
 `--quiet` / `-q` (`<PREFIX>QUIET`, e.g. `SMTPQUIET`) is on every protocol and every action. It is meant for scripts and monitoring checks:
 
-- **Operation actions** (`testconnect`, `testauth`, `teststarttls`, `sendmail`, `draft`, `sendinvite`, `respondmeeting`, `deletemessages`/`removemessages`) print nothing to stdout or stderr. Only the exit code tells the result: `0` for success, `1` for failure.
+- **Operation actions** (`testconnect`, `testauth`, `teststarttls`, `sendmail`, `draft`, `sendinvite`, `respondmeeting`, `deletemessages`/`removemessages`) print nothing to stdout or stderr. Only the exit code tells the result: `0` for success, `1` for failure. `sendmail` prints the queue ID and exits with `75` if the message was [queued](../queue.md) because the server could not accept it yet.
 - **Data actions** print only their data to stdout: one record per line, fields separated by a tab, with no header, progress lines or summary. Tabs and line breaks inside a field become spaces. With `--output json` (msgraph, Gmail), they print only the JSON payload.
 
 | Action | Fields per line |
@@ -117,10 +117,10 @@ gomailtest imap listmail -q --count 50 | cut -f4      # subjects only
 
 - The names are the result log columns in lower case. Empty columns are left out, and values longer than 100 characters are cut.
 - `records` appears when the action logged more than one row, for example one per message. Only columns that are the same in all rows are then shown.
-- `failed` counts rows that report a failure although the action itself succeeded.
+- `failed` counts rows that report a failure when others succeeded.
 - Values with spaces or special characters are in double quotes.
 - Lists, JSON output (`--output json`) and bearer tokens are not printed. Use `--quiet` for the data itself.
-- The exit code is `0` for `SUCCESS` and `1` for `FAILURE`. The result log file is still written.
+- The exit code is `0` for `SUCCESS`, `1` for `FAILURE` and `75` for `QUEUED` (`sendmail` only: not delivered yet). The result log file is still written.
 
 `--oneline` cannot be combined with `--quiet`, `--verbose` or `--loglevel debug`. msgraph `removemessages --oneline` also needs `--confirmdelete`. Missing or invalid input is reported on one line too.
 

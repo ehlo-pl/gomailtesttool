@@ -98,27 +98,32 @@ func (c *IMAPClient) Connect(ctx context.Context) error {
 		},
 	}
 
+	conn, err := network.Dial(ctx, address, c.config.ProxyURL, c.config.Timeout)
+	if err != nil {
+		return fmt.Errorf("connection failed: %w", err)
+	}
+
 	var client *imapclient.Client
 
 	if c.config.IMAPS {
 		// Implicit TLS (IMAPS)
-		client, err = imapclient.DialTLS(address, options)
-		if err == nil {
-			c.tlsState = &tls.ConnectionState{} // Mark as TLS connection
+		options.TLSConfig.NextProtos = []string{"imap"}
+		tlsConn := tls.Client(conn, options.TLSConfig)
+		if err := tlsutil.Handshake(ctx, tlsConn, c.config.Timeout); err != nil {
+			_ = conn.Close()
+			return fmt.Errorf("connection failed: %w", err)
 		}
+		client = imapclient.New(tlsConn, options)
+		c.tlsState = &tls.ConnectionState{} // Mark as TLS connection
 	} else if c.config.StartTLS {
-		// Explicit TLS via STARTTLS
-		client, err = imapclient.DialStartTLS(address, options)
-		if err == nil {
-			c.tlsState = &tls.ConnectionState{} // Mark as TLS connection
+		// Explicit TLS via STARTTLS; closes the connection if it fails
+		if client, err = imapclient.NewStartTLS(conn, options); err != nil {
+			return fmt.Errorf("connection failed: %w", err)
 		}
+		c.tlsState = &tls.ConnectionState{} // Mark as TLS connection
 	} else {
 		// Plain connection
-		client, err = imapclient.DialInsecure(address, options)
-	}
-
-	if err != nil {
-		return fmt.Errorf("connection failed: %w", err)
+		client = imapclient.New(conn, options)
 	}
 
 	c.client = client

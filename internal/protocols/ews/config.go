@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	mimebuilder "github.com/ehlo-pl/gomailtesttool/internal/common/mime"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/network"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/oneline"
@@ -12,12 +13,16 @@ import (
 	tmpl "github.com/ehlo-pl/gomailtesttool/internal/common/template"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/validation"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/wikicontent"
+	"github.com/ehlo-pl/gomailtesttool/internal/queue"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
 
 // Config holds all ewstool configuration.
 type Config struct {
+	Queue    queue.SendOptions // sendmail: when to store the message in the persistent queue
+	Prepared *queue.Message    // Runtime state: send this message, already built from the other fields
+
 	// Core configuration
 	Action string
 
@@ -34,7 +39,10 @@ type Config struct {
 	AccessToken string // OAuth2 Bearer token
 	AuthMethod  string // NTLM, Basic, Bearer, auto
 	Domain      string // AD domain for NTLM (can be extracted from DOMAIN\user)
-	Mailbox     string // Target mailbox for impersonation (optional)
+	Mailbox     string // Mailbox to act as, by impersonation (optional)
+	// MailboxIsHint: Mailbox only names the mailbox of the credentials, and helps
+	// Exchange to route the requests. Set by library callers.
+	MailboxIsHint bool
 
 	// Email composition (sendmail)
 	To                    []string
@@ -157,7 +165,7 @@ func RegisterPersistentFlags(cmd *cobra.Command) {
 	f.String("accesstoken", "", "OAuth2 Bearer token (env: EWSACCESSTOKEN)")
 	f.String("authmethod", "auto", "Auth method: NTLM, Basic, Bearer, auto (env: EWSAUTHMETHOD)")
 	f.String("domain", "", "AD domain for NTLM (optional, can be embedded in username as DOMAIN\\user) (env: EWSDOMAIN)")
-	f.String("mailbox", "", "Target mailbox SMTP address for impersonation (optional) (env: EWSMAILBOX)")
+	f.String("mailbox", "", "SMTP address of the mailbox to act as; the account needs the ApplicationImpersonation role unless it is its own mailbox. For freebusy: the mailbox to check (env: EWSMAILBOX)")
 
 	// TLS
 	f.Bool("skipverify", false, "Skip TLS certificate verification — use for self-signed certs (env: EWSSKIPVERIFY)")
@@ -209,6 +217,9 @@ func BindEnvs(v *viper.Viper) {
 		"attachments":         "EWSATTACHMENTS",
 		"inline-attachments":  "EWSINLINEATTACHMENTS",
 		"save-to-sent":        "EWSSAVETOSENT",
+		"queue":               "EWSQUEUE",
+		"queue-db":            "GOMAILTEST_QUEUE_DB",
+		"queue-max-age":       "GOMAILTEST_QUEUE_MAX_AGE",
 		"start":               "EWSSTART",
 		"end":                 "EWSEND",
 		"messageid":           "EWSMESSAGEID",
@@ -333,6 +344,7 @@ func ConfigFromViper(v *viper.Viper) *Config {
 		AttachmentFiles:       parseStringSlice(v.GetString("attachments")),
 		InlineAttachmentFiles: parseStringSlice(v.GetString("inline-attachments")),
 		SaveToSent:            v.GetBool("save-to-sent"),
+		Queue:                 queue.SendOptionsFrom(v),
 		StartTime:             v.GetString("start"),
 		EndTime:               v.GetString("end"),
 		MessageID:             v.GetString("messageid"),
@@ -379,6 +391,14 @@ func parseStringSlice(s string) []string {
 
 // validateConfiguration validates the EWS configuration and resolves auto auth method.
 func validateConfiguration(config *Config) error {
+	if err := logger.ValidateLogFormat(config.LogFormat); err != nil {
+		return err
+	}
+	if config.Action == ActionSendMail {
+		if err := config.Queue.Validate(); err != nil {
+			return err
+		}
+	}
 	if config.BodySource != "" {
 		if err := wikicontent.ValidateBodySource(config.BodySource); err != nil {
 			return err
@@ -457,6 +477,9 @@ func validateConfiguration(config *Config) error {
 		if config.Username == "" {
 			return fmt.Errorf("%s requires --username", config.Action)
 		}
+		if config.Action == ActionSendMail && config.Queue.Mode == queue.ModeAlways {
+			break // storing a message in the queue needs no password
+		}
 		if strings.EqualFold(config.AuthMethod, "Bearer") {
 			if config.AccessToken == "" {
 				return fmt.Errorf("bearer authentication requires --accesstoken")
@@ -534,6 +557,12 @@ func validateConfiguration(config *Config) error {
 	if config.Action == ActionFindTimeSlot {
 		if config.Duration < 5 || config.Duration > 480 {
 			return fmt.Errorf("invalid --duration: %d (must be 5-480 minutes)", config.Duration)
+		}
+	}
+
+	if config.Action != ActionFreeBusy {
+		if err := validateImpersonation(config); err != nil {
+			return err
 		}
 	}
 

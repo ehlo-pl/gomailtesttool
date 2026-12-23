@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/ehlo-pl/gomailtesttool/internal/common/network"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/send"
 	"github.com/ehlo-pl/gomailtesttool/internal/jmap/protocol"
 )
 
@@ -34,25 +35,24 @@ func NewJMAPClient(config *Config) *JMAPClient {
 		},
 	}
 
-	// Override the dial address if --address was given and/or resolve to a
-	// specific address family if --ipv4/--ipv6 was requested.
-	if config.ConnectAddress != "" || config.IPv4Only || config.IPv6Only {
-		dialer := &net.Dialer{}
-		transport.DialContext = func(ctx context.Context, dialNetwork, addr string) (net.Conn, error) {
-			host, port, err := net.SplitHostPort(addr)
-			if err != nil {
-				// If no port in address, use original
-				return dialer.DialContext(ctx, dialNetwork, addr)
-			}
-			if config.ConnectAddress != "" {
-				host = config.ConnectAddress
-			}
-			host, err = network.ResolveForDial(ctx, host, config.IPv4Only, config.IPv6Only)
-			if err != nil {
-				return nil, err
-			}
-			return dialer.DialContext(ctx, dialNetwork, net.JoinHostPort(host, port))
+	// The dialer gives up before the whole request does, so that a connection
+	// that never came about can be told from one that was lost.
+	dialer := &net.Dialer{Timeout: 15 * time.Second}
+	transport.DialContext = func(ctx context.Context, dialNetwork, addr string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil || config.ConnectAddress == "" && !config.IPv4Only && !config.IPv6Only {
+			return dialer.DialContext(ctx, dialNetwork, addr)
 		}
+		// Override the dial address if --address was given and/or resolve to a
+		// specific address family if --ipv4/--ipv6 was requested.
+		if config.ConnectAddress != "" {
+			host = config.ConnectAddress
+		}
+		host, err = network.ResolveForDial(ctx, host, config.IPv4Only, config.IPv6Only)
+		if err != nil {
+			return nil, err
+		}
+		return dialer.DialContext(ctx, dialNetwork, net.JoinHostPort(host, port))
 	}
 
 	return &JMAPClient{
@@ -109,7 +109,7 @@ func (c *JMAPClient) Discover(ctx context.Context) (*protocol.Session, error) {
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("discovery failed with status %d: %s", resp.StatusCode, string(body))
+		return nil, send.NewStatusError(resp, body, "discovery failed with status %d: %s", resp.StatusCode, string(body))
 	}
 
 	data, err := io.ReadAll(resp.Body)
@@ -246,7 +246,7 @@ func (c *JMAPClient) makeAPIRequest(ctx context.Context, request protocol.Reques
 
 	if resp.StatusCode != http.StatusOK {
 		respBody, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("API request failed with status %d: %s", resp.StatusCode, string(respBody))
+		return nil, send.NewStatusError(resp, respBody, "API request failed with status %d: %s", resp.StatusCode, string(respBody))
 	}
 
 	respBody, err := io.ReadAll(resp.Body)
@@ -406,7 +406,7 @@ func (c *JMAPClient) UploadBlob(ctx context.Context, contentType string, data []
 
 	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("blob upload failed with status %d: %s", resp.StatusCode, string(body))
+		return "", send.NewStatusError(resp, body, "blob upload failed with status %d: %s", resp.StatusCode, string(body))
 	}
 
 	var uploadResp struct {
@@ -581,7 +581,9 @@ func checkSendResponse(resp *protocol.Response, createMethod, emailCreationId st
 	for i := range resp.MethodResponses {
 		mr := &resp.MethodResponses[i]
 		if protocol.IsErrorResponse(mr.Name) {
-			return fmt.Errorf("JMAP error in %s: %s", mr.CallId, string(mr.Arguments))
+			var methodErr protocol.SetError
+			_ = json.Unmarshal(mr.Arguments, &methodErr) // an unknown type is permanent
+			return send.WithVerdict(fmt.Errorf("JMAP error in %s: %s", mr.CallId, string(mr.Arguments)), jmapVerdict(methodErr.Type))
 		}
 
 		var creationId, step string
@@ -599,7 +601,7 @@ func checkSendResponse(resp *protocol.Response, createMethod, emailCreationId st
 			return fmt.Errorf("failed to parse %s response: %w", mr.Name, err)
 		}
 		if setErr, failed := notCreated[creationId]; failed {
-			return fmt.Errorf("%s did not %s: %s", mr.Name, step, setErr)
+			return send.WithVerdict(fmt.Errorf("%s did not %s: %s", mr.Name, step, setErr), jmapVerdict(setErr.Type))
 		}
 	}
 	return nil

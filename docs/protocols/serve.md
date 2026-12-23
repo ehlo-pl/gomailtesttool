@@ -4,7 +4,7 @@ Server for sending emails programmatically — over an HTTP REST API **and** ove
 
 Credentials are loaded from environment variables at startup. Each request carries only message content — no credentials in request bodies. The MCP tools expose the same sendmail capabilities as the REST endpoints (see [MCP (Model Context Protocol)](#mcp-model-context-protocol) below).
 
-> **Security boundary:** `serve` can send mail using the credentials configured in its process, so only authorized, trusted clients should be able to reach it. Its shared API key is not caller-specific authorization, and the built-in listener uses plain HTTP (no TLS). Remote/non-loopback deployments **must** use a TLS-terminating reverse proxy or an authenticated encrypted tunnel and block direct access to the listener. A private network alone does not provide encryption. Never expose the built-in HTTP listener directly to untrusted networks. See [Secure Remote Deployments](#secure-remote-deployments) and [SECURITY.md](../../SECURITY.md#serve-mode-trust-boundary).
+> **Security boundary:** `serve` can send mail using the credentials configured in its process, so only authorized, trusted clients should be able to reach it. Its shared API key is not caller-specific authorization, and the built-in listener uses plain HTTP (no TLS). Remote/non-loopback deployments **must** use a TLS-terminating reverse proxy or an authenticated encrypted tunnel and block direct access to the listener. A private network alone does not provide encryption. Never expose the built-in HTTP listener directly to untrusted networks. See [Secure Remote Deployments](#secure-remote-deployments) and [SECURITY.md](../../.github/SECURITY.md#serve-mode-trust-boundary).
 
 ## Quick Start
 
@@ -37,6 +37,7 @@ gomailtest serve [--port 8080] [--listen 127.0.0.1]
 | `--api-key` | `SERVE_API_KEY` | — | **Required.** Prefer `SERVE_API_KEY` to avoid exposing the key in command-line arguments; otherwise, value expected in the `X-API-Key` request header |
 | `--port` | `SERVE_PORT` | `8080` | HTTP listen port |
 | `--listen` | `SERVE_LISTEN` | `127.0.0.1` | Bind address (e.g., `0.0.0.0` to listen on all interfaces) |
+| `--queue` | `SERVE_QUEUE` | `auto` | `auto`: queue a message that the mail server could not accept for a temporary reason; `always`: queue every message; `off`: never. See [Message queue](../queue.md) for this and the other `--queue-*` flags |
 
 If you use `--api-key`, be aware that process-inspection tools may expose its value.
 
@@ -110,6 +111,8 @@ Missing or incorrect keys return `401 Unauthorized`:
 | `POST` | `/msgraph/sendmail` | Yes | Send email via Microsoft Graph |
 | `POST` | `/ews/sendmail` | Yes | Send email via EWS (on-premises Exchange / Exchange Online EWS) |
 | `POST` | `/gmail/sendmail` | Yes | Send email via the Gmail API (Google Workspace) |
+| `GET` | `/queue` | Yes | Queue totals, paused servers and recent failures |
+| `GET` | `/queue/{id}` | Yes | Delivery state of one stored message |
 | `POST` | `/mcp` | Yes | MCP (Streamable HTTP) endpoint exposing the sendmail tools; enabled by default (see [MCP](#mcp-model-context-protocol)) |
 
 ### GET /health
@@ -276,7 +279,7 @@ curl -X POST http://localhost:8080/msgraph/sendmail \
 
 Send an email via Exchange Web Services (`CreateItem`). EWS credentials are taken from the `EWS*` environment variables (or the `ews` section of `--config`) at server startup; they are validated as for `gomailtest ews testauth`, and the endpoint returns `503` when they are missing or invalid.
 
-The message is sent as the authenticated EWS user, so there is no `from` field. Attachments, templates and custom headers are not supported. EWS sendmail carries only To and Cc recipients, so a non-empty `bcc` is rejected with `400` instead of being silently dropped. Set `EWSSAVETOSENT=true` to keep a copy in Sent Items.
+The message is sent as the authenticated EWS user, or as the mailbox in `EWSMAILBOX` ([impersonation](ews.md#impersonation)), so there is no `from` field. Attachments, templates and custom headers are not supported. EWS sendmail carries only To and Cc recipients, so a non-empty `bcc` is rejected with `400` instead of being silently dropped. Set `EWSSAVETOSENT=true` to keep a copy in Sent Items.
 
 **Request body:**
 
@@ -360,6 +363,34 @@ curl -X POST http://localhost:8080/gmail/sendmail \
 | `GMAILPROXY` | HTTP/HTTPS proxy URL |
 | `GMAILMAXRETRIES` / `GMAILRETRYDELAY` | Retry settings for 429/5xx responses |
 
+## Queued Delivery
+
+By default (`--queue=auto`) a message is sent at once, and the answer is `200`. If the mail server certainly did not accept it because of a temporary problem (overloaded, throttled, not reachable), the message is stored on disk, **unencrypted**, and delivered later. The answer is then `202 Accepted`. With `--queue=always` that is the answer to every request; with `--queue=off` such a request fails with `500`.
+
+If the queue cannot be used, `auto` logs a warning and only sends directly, while `always` refuses to start. `503` in reply to a message means that the queue is full or cannot be written.
+
+```json
+{"status":"queued","id":"k3vq0example","reason":"MAIL FROM failed: 452 \"4.3.1 Insufficient system resources\""}
+```
+
+`GET /queue/{id}` then reports the delivery (`404` if the ID is unknown):
+
+```json
+{"id":"k3vq0example","state":"sent","attempts":1,"messageId":"...","created":"2026-12-23T10:00:00Z","finished":"2026-12-23T10:00:00Z","response":"2.0.0 Ok"}
+```
+
+`GET /queue` returns the totals and what needs attention:
+
+```json
+{"queued":2,"sending":0,"sent":1,"failed":0,"oldestQueuedSeconds":40,"pausedRoutes":[{"route":"smtp.example.com:25","reason":"...","nextTry":"2026-12-23T10:01:00Z"}],"recentFailures":[],"lastWorkerActivity":"2026-12-23T10:00:30Z"}
+```
+
+`GET /health` contains `"queue":"ok"`, `"paused"` or `"stalled"` unless `--queue=off`.
+
+To repeat a request without sending the message twice, use the `Idempotency-Key` header; see [Repeated requests](../queue.md#repeated-requests).
+
+See [Message queue](../queue.md) for retries, limits and stored data.
+
 ## Response Format
 
 All endpoints return a JSON object:
@@ -422,7 +453,7 @@ In `--mcp-stdio` mode no HTTP server is started, `--api-key` is not required, an
 |------|---------|-----------|
 | `smtp_sendmail` | SMTP | `to` (required), `cc`, `bcc`, `from`, `subject` (required), `body`, `priority` — see [POST /smtp/sendmail](#post-smtpsendmail) |
 | `msgraph_sendmail` | Microsoft Graph | `to`/`cc`/`bcc` (at least one), `subject` (required), `body`, `bodyHTML`, `priority` — see [POST /msgraph/sendmail](#post-msgraphsendmail). Attachments are not supported. |
-| `ews_sendmail` | EWS | `to` (required), `cc`, `subject` (required), `body`, `bodyHTML` — see [POST /ews/sendmail](#post-ewssendmail). Sent as the authenticated EWS user; `bcc` and attachments are not supported. |
+| `ews_sendmail` | EWS | `to` (required), `cc`, `subject` (required), `body`, `bodyHTML` — see [POST /ews/sendmail](#post-ewssendmail). Sent as the authenticated EWS user or `EWSMAILBOX`; `bcc` and attachments are not supported. |
 | `gmail_sendmail` | Gmail | `to`/`cc`/`bcc` (at least one), `subject` (required), `body`, `bodyHTML`, `priority` — see [POST /gmail/sendmail](#post-gmailsendmail). Sent as the configured mailbox; attachments are not supported. |
 | `list_backends` | — | none; reports which backends are configured and available |
 
@@ -464,10 +495,11 @@ For Claude Code you can register the same command with `claude mcp add gomailtes
 
 ## Related Documentation
 
+- [Message queue](../queue.md)
 - [docs/INTEGRATION_TESTS.md](../INTEGRATION_TESTS.md) — end-to-end loops such as send via SMTP/MS Graph and verify delivery with Gmail
 - [docs/protocols/smtp.md](smtp.md) — SMTP CLI usage and flags
 - [docs/protocols/msgraph.md](msgraph.md) — Microsoft Graph CLI usage and flags
-- [SECURITY.md](../../SECURITY.md) — Security policy
+- [SECURITY.md](../../.github/SECURITY.md) — Security policy
 - [BUILD.md](../BUILD.md) — Build instructions
 
                           ..ooOO END OOoo..

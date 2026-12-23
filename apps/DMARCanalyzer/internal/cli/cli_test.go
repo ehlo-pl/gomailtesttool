@@ -278,3 +278,54 @@ func TestReportDefaultsFromConfigSection(t *testing.T) {
 		t.Errorf("flag override / config period:\n%s", out)
 	}
 }
+
+func TestNextCollect(t *testing.T) {
+	last := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	started, overlap := last.AddDate(0, 0, 10), 48*time.Hour
+	since := last.Add(-overlap)
+	tests := []struct {
+		name       string
+		last       time.Time
+		since      time.Time
+		crit       fetch.Criteria
+		downloaded int
+		want       time.Time
+	}{
+		{"complete", last, since, fetch.Criteria{}, 500, started},
+		{"below max", last, since, fetch.Criteria{Max: 100}, 99, started},
+		{"max reached", last, since, fetch.Criteria{Max: 100}, 100, time.Time{}},
+		{"first run, max reached", time.Time{}, since, fetch.Criteria{Max: 100}, 100, since.Add(overlap)},
+		{"gap after the last run", last, last.AddDate(0, 0, 5), fetch.Criteria{}, 1, time.Time{}},
+		{"until", last, since, fetch.Criteria{Before: last.AddDate(0, 0, 3)}, 1, last.AddDate(0, 0, 3)},
+		{"until before the last run", last, since, fetch.Criteria{Before: last.AddDate(0, 0, -3)}, 1, time.Time{}},
+	}
+	for _, tt := range tests {
+		co := &collectOpts{crit: tt.crit, overlap: overlap}
+		if got := nextCollect(co, tt.last, tt.since, started, tt.downloaded); !got.Equal(tt.want) {
+			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestRunCollect_SameKeyInTwoMailboxes(t *testing.T) {
+	ctx, dir := t.Context(), t.TempDir()
+	st, err := store.Open(ctx, filepath.Join(dir, "dmarc.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	e := &env{cfg: &config.Config{DataDir: dir}, log: slog.New(slog.DiscardHandler), store: st}
+	recv := time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC)
+	for _, name := range []string{"one", "two"} {
+		co := &collectOpts{protocol: "imap", overlap: time.Hour, now: time.Now,
+			open: func(context.Context, bool) (fetch.Session, string, error) {
+				return &stubSession{t: t, msgs: []fetch.RawMessage{{Key: "1:1", Received: recv, Raw: tu.EML(name)}}}, name + "@example.com", nil
+			}}
+		if _, err := runCollect(ctx, e, co, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if files, _ := filepath.Glob(filepath.Join(dir, "eml", "imap", "2026-11", "*.eml")); len(files) != 2 {
+		t.Errorf("files %v, want both messages", files)
+	}
+}

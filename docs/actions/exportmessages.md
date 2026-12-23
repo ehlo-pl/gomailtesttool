@@ -1,6 +1,6 @@
 # exportmessages
 
-Finds messages by Message-ID and/or subject and saves each as a `.eml` file.
+Finds messages by Message-ID and/or subject and saves each as a `.eml` file. An existing file with other content is never overwritten: the new one gets `_2`, `_3` and so on added to its name. The exit code is `1` if any matching message could not be exported (or, with `--delete`, deleted).
 
 ## Commands
 

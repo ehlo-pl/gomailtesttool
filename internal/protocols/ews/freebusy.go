@@ -132,6 +132,11 @@ func parseFreeBusyResponses(respBytes []byte, mailboxes []string, loc *time.Loca
 // It sends a GetUserAvailability SOAP request and reports a deterministic
 // PASS/FAIL outcome with diagnostics.
 func freeBusy(ctx context.Context, config *Config, csvLogger logger.Logger, slogLogger *slog.Logger) error {
+	// The mailbox is the one to check. The request is made as the account itself.
+	own := *config
+	own.MailboxIsHint = true
+	config = &own
+
 	loc, err := time.LoadLocation(config.Timezone)
 	if err != nil {
 		return fmt.Errorf("invalid timezone %q: %w", config.Timezone, err)

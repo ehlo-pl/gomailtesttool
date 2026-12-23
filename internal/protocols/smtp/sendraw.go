@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/ehlo-pl/gomailtesttool/internal/common/ratelimit"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/security"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/send"
 	tlsutil "github.com/ehlo-pl/gomailtesttool/internal/common/tls"
@@ -15,6 +16,8 @@ import (
 
 // ehloName is the name announced in EHLO (same as the sendmail action).
 const ehloName = "smtptool.local"
+
+var errEnvelope = errors.New("smtp: envelope sender and at least one recipient are required")
 
 // rawSender implements send.Sender over SMTP. Every Send opens a fresh
 // connection, which is what a mail-flow probe wants to exercise.
@@ -100,40 +103,54 @@ func refusePlaintextCredentials(c *Config, tlsUp bool) (warn bool, err error) {
 	return false, errors.New("refusing to authenticate without TLS; pass --no-starttls to allow plaintext authentication for troubleshooting")
 }
 
-// Send connects, upgrades to TLS when available, authenticates when
-// credentials are configured and submits m.Raw.
-func (s *rawSender) Send(ctx context.Context, m send.Message) (send.Result, error) {
-	var res send.Result
-	if m.From == "" || len(m.To) == 0 {
-		return res, errors.New("smtp: envelope sender and at least one recipient are required")
-	}
-	cfg := *s.config
-	host := cfg.Host
-	if host == "" && cfg.UseMX {
-		_, domain, ok := cutAddress(m.To[0])
-		if !ok {
-			return res, fmt.Errorf("smtp: cannot derive MX domain from recipient %q", m.To[0])
-		}
-		host = domain
-	}
+// SetupError is a failure before the message was offered to the server:
+// connection, TLS or authentication. It says nothing about the message.
+type SetupError struct{ Err error }
 
-	client := NewSMTPClient(host, cfg.Port, &cfg)
+func (e *SetupError) Error() string { return e.Err.Error() }
+func (e *SetupError) Unwrap() error { return e.Err }
+
+// dial opens a session that is ready for MAIL FROM: it connects, upgrades to
+// TLS when available and authenticates when credentials are configured. host is
+// the server, or the domain with UseMX. A nil limiter means one of its own.
+// Every error is a *SetupError.
+func dial(ctx context.Context, cfg *Config, host string, limiter *ratelimit.Limiter, log *slog.Logger) (*SMTPClient, error) {
+	client := NewSMTPClient(host, cfg.Port, cfg)
+	if limiter != nil {
+		client.limiter = limiter
+	}
 	if err := client.Connect(ctx); err != nil {
-		return res, fmt.Errorf("smtp connect %s:%d: %w", host, cfg.Port, err)
+		return nil, &SetupError{fmt.Errorf("smtp connect %s:%d: %w", host, cfg.Port, err)}
 	}
-	defer func() { _ = client.Close() }()
-	res.RemoteHost = client.GetHost()
+	stop := client.abortOnDone(ctx)
+	defer stop()
+	if err := prepareSession(client, cfg, log); err != nil {
+		_ = client.Close()
+		return nil, &SetupError{contextError(ctx, err)}
+	}
+	return client, nil
+}
 
+// contextError names the reason when err only says that abortOnDone closed
+// the connection.
+func contextError(ctx context.Context, err error) error {
+	if cause := ctx.Err(); cause != nil && !errors.Is(err, cause) {
+		return fmt.Errorf("%w: %w", cause, err)
+	}
+	return err
+}
+
+func prepareSession(client *SMTPClient, cfg *Config, log *slog.Logger) error {
 	helo := cfg.EHLOName
 	if helo == "" {
 		helo = ehloName
 	}
 	caps, err := client.EHLO(helo)
 	if err != nil {
-		return res, err
+		return err
 	}
 
-	if needsStartTLS(&cfg, caps, hasCredentials(&cfg)) {
+	if needsStartTLS(cfg, caps, hasCredentials(cfg)) {
 		switch {
 		case caps.SupportsSTARTTLS():
 			v := tlsutil.ParseTLSVersion(cfg.TLSVersion)
@@ -143,38 +160,70 @@ func (s *rawSender) Send(ctx context.Context, m send.Message) (send.Result, erro
 				MinVersion:         v,
 				MaxVersion:         v,
 			}); err != nil {
-				return res, fmt.Errorf("STARTTLS failed: %w", err)
+				return fmt.Errorf("STARTTLS failed: %w", err)
 			}
 			if caps, err = client.EHLO(helo); err != nil {
-				return res, fmt.Errorf("EHLO on encrypted connection failed: %w", err)
+				return fmt.Errorf("EHLO on encrypted connection failed: %w", err)
 			}
 		case cfg.StartTLS:
-			return res, errors.New("STARTTLS required but not offered by the server")
+			return errors.New("STARTTLS required but not offered by the server")
 		}
 	}
+
+	if warn, err := refusePlaintextCredentials(cfg, client.GetTLSState() != nil); err != nil {
+		return err
+	} else if warn {
+		log.Warn(insecureAuthNote)
+	}
+
+	if hasCredentials(cfg) {
+		method := selectAuthMechanism([]string{cfg.AuthMethod}, caps.GetAuthMechanisms(), cfg.AccessToken != "")
+		if method == "" {
+			return errors.New("no compatible authentication mechanism found")
+		}
+		if err := client.Auth(cfg.Username, cfg.Password, cfg.AccessToken, []string{method}); err != nil {
+			return fmt.Errorf("smtp authentication (%s) failed for %s: %w", method, security.MaskUsername(cfg.Username), err)
+		}
+	}
+	return nil
+}
+
+// sessionResult describes the session for a send.Result.
+func sessionResult(client *SMTPClient) send.Result {
+	res := send.Result{RemoteHost: client.GetHost()}
 	if st := client.GetTLSState(); st != nil {
 		res.TLSVersion = tlsutil.TLSVersionString(st.Version)
 	}
+	return res
+}
 
-	if warn, err := refusePlaintextCredentials(&cfg, client.GetTLSState() != nil); err != nil {
-		return res, err
-	} else if warn {
-		s.log.Warn(insecureAuthNote)
+// Send opens a session, submits m.Raw and closes the session.
+func (s *rawSender) Send(ctx context.Context, m send.Message) (send.Result, error) {
+	if m.From == "" || len(m.To) == 0 {
+		return send.Result{}, errEnvelope
+	}
+	cfg := *s.config
+	host := cfg.Host
+	if host == "" && cfg.UseMX {
+		_, domain, ok := cutAddress(m.To[0])
+		if !ok {
+			return send.Result{}, fmt.Errorf("smtp: cannot derive MX domain from recipient %q", m.To[0])
+		}
+		host = domain
 	}
 
-	if hasCredentials(&cfg) {
-		method := selectAuthMechanism([]string{cfg.AuthMethod}, caps.GetAuthMechanisms(), cfg.AccessToken != "")
-		if method == "" {
-			return res, errors.New("no compatible authentication mechanism found")
-		}
-		if err := client.Auth(cfg.Username, cfg.Password, cfg.AccessToken, []string{method}); err != nil {
-			return res, fmt.Errorf("smtp authentication (%s) failed for %s: %w", method, security.MaskUsername(cfg.Username), err)
-		}
+	client, err := dial(ctx, &cfg, host, nil, s.log)
+	if err != nil {
+		return send.Result{}, err
 	}
+	defer func() { _ = client.Close() }()
+	stop := client.abortOnDone(ctx)
+	defer stop()
 
+	res := sessionResult(client)
 	resp, err := client.SendMail(m.From, m.To, m.Raw)
 	if err != nil {
-		return res, err
+		return res, contextError(ctx, err)
 	}
 	res.ServerResponse = resp
 	s.log.Debug("smtp message accepted", "host", res.RemoteHost, "port", cfg.Port, "tls", res.TLSVersion, "response", resp)

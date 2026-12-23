@@ -2,6 +2,7 @@ package pop3
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/mail"
@@ -100,15 +101,18 @@ func exportMessages(ctx context.Context, config *Config, csvLogger logger.Logger
 	wantMessageID := strings.Trim(config.MessageID, "<>")
 	wantSubject := strings.ToLower(config.Subject)
 
-	successCount := 0
+	successCount, matched := 0, 0
+	var failures []error // of matching messages
+	var unread error     // a message whose headers could not be read
 	for _, m := range messages {
-		if successCount >= config.Count {
+		if matched >= config.Count {
 			break
 		}
 
 		header, err := client.Top(ctx, m.Number, 0)
 		if err != nil {
 			logger.LogError(slogLogger, "TOP failed", "error", err, "msgnum", m.Number)
+			unread = err
 			continue
 		}
 
@@ -124,11 +128,13 @@ func exportMessages(ctx context.Context, config *Config, csvLogger logger.Logger
 		if !matchesCriteria(messageID, subject, wantMessageID, wantSubject) {
 			continue
 		}
+		matched++
 
 		if config.Action == ActionDeleteMessages {
 			if err := client.Delete(ctx, m.Number); err != nil {
 				logger.LogError(slogLogger, "DELE failed", "error", err, "msgnum", m.Number)
 				writeExportRow(csvLogger, slogLogger, config, false, fmt.Sprintf("%d", m.Number), subject, "", err.Error())
+				failures = append(failures, err)
 				continue
 			}
 			successCount++
@@ -140,6 +146,7 @@ func exportMessages(ctx context.Context, config *Config, csvLogger logger.Logger
 		body, err := client.Retr(ctx, m.Number)
 		if err != nil {
 			logger.LogError(slogLogger, "RETR failed", "error", err, "msgnum", m.Number)
+			failures = append(failures, err)
 			writeExportRow(csvLogger, slogLogger, config, false, fmt.Sprintf("%d", m.Number), subject, "", err.Error())
 			continue
 		}
@@ -149,9 +156,10 @@ func exportMessages(ctx context.Context, config *Config, csvLogger logger.Logger
 			name = fmt.Sprintf("msg_%d", m.Number)
 		}
 		filename := fmt.Sprintf("msg_%s.eml", export.SanitizeFilename(name))
-		filePath := filepath.Join(exportDir, filename)
-		if err := export.WriteFile(filePath, body); err != nil {
+		filePath, err := export.WriteUnique(filepath.Join(exportDir, filename), body)
+		if err != nil {
 			logger.LogError(slogLogger, "Failed to write EML file", "error", err, "msgnum", m.Number)
+			failures = append(failures, err)
 			writeExportRow(csvLogger, slogLogger, config, false, fmt.Sprintf("%d", m.Number), subject, "", err.Error())
 			continue
 		}
@@ -160,7 +168,7 @@ func exportMessages(ctx context.Context, config *Config, csvLogger logger.Logger
 			if err := client.Delete(ctx, m.Number); err != nil {
 				logger.LogError(slogLogger, "DELE failed for exported message", "error", err, "msgnum", m.Number)
 				writeExportRow(csvLogger, slogLogger, config, false, fmt.Sprintf("%d", m.Number), subject, filePath, err.Error())
-				successCount++
+				failures = append(failures, fmt.Errorf("exported, but not deleted: %w", err))
 				continue
 			}
 		}
@@ -171,23 +179,27 @@ func exportMessages(ctx context.Context, config *Config, csvLogger logger.Logger
 		writeExportRow(csvLogger, slogLogger, config, true, fmt.Sprintf("%d", m.Number), subject, filePath, "")
 	}
 
-	if successCount == 0 {
+	if matched == 0 && unread != nil {
+		err := fmt.Errorf("no match found, but the headers of some messages could not be read: %w", unread)
+		writeExportRow(csvLogger, slogLogger, config, false, "", "", "", err.Error())
+		return err
+	}
+	if matched == 0 {
 		fmt.Println("No messages found matching the given criteria.")
 		writeExportRow(csvLogger, slogLogger, config, true, "", "", "", "No messages found (0 messages)")
 		return nil
 	}
 
-	if err := client.Quit(); err != nil {
-		quit = true
-		return fmt.Errorf("failed to commit POP3 deletions: %w", err)
-	}
-	quit = true
 	action := "exported"
 	if config.Action == ActionDeleteMessages {
 		action = "deleted"
 	}
+	quit = true
+	if err := client.Quit(); err != nil {
+		return errors.Join(export.Incomplete(action, matched, failures), fmt.Errorf("failed to commit POP3 deletions: %w", err))
+	}
 	fmt.Printf("Successfully %s %d message(s).\n", action, successCount)
-	return nil
+	return export.Incomplete(action, matched, failures)
 }
 
 // matchesCriteria reports whether a message's Message-Id/Subject headers

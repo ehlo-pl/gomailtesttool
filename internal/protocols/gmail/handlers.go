@@ -18,6 +18,7 @@ import (
 	"github.com/ehlo-pl/gomailtesttool/internal/common/export"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	mimebuilder "github.com/ehlo-pl/gomailtesttool/internal/common/mime"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/send"
 	tmpl "github.com/ehlo-pl/gomailtesttool/internal/common/template"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/timeslot"
 )
@@ -28,16 +29,17 @@ const (
 	StatusError   = "Error"
 )
 
-// buildRawMessage builds the RFC 5322 message and returns it base64url-encoded
-// for the Gmail API's Raw field. An .eml --template bypasses the message builder:
-// the rendered EML (config.RawEML) is used verbatim. Shared by the send and
-// draft paths.
-func buildRawMessage(config *Config) (string, error) {
+// composeMessage builds the RFC 5322 message. An .eml --template bypasses the
+// message builder: the rendered EML (config.RawEML) is used verbatim.
+func composeMessage(config *Config) ([]byte, error) {
+	if config.Prepared != nil {
+		return config.Prepared.Raw, nil
+	}
 	raw := config.RawEML
 	if raw == nil {
 		customHeaders, err := email.ParseHeaders(config.Headers)
 		if err != nil {
-			return "", fmt.Errorf("invalid headers: %w", err)
+			return nil, fmt.Errorf("invalid headers: %w", err)
 		}
 
 		onSkip := func(path string, loadErr error) {
@@ -45,11 +47,11 @@ func buildRawMessage(config *Config) (string, error) {
 		}
 		attachments, err := email.LoadAttachments(config.AttachmentFiles, onSkip)
 		if err != nil {
-			return "", fmt.Errorf("attachments: %w", err)
+			return nil, fmt.Errorf("attachments: %w", err)
 		}
 		inline, err := email.LoadInlineAttachments(config.InlineAttachmentFiles, onSkip)
 		if err != nil {
-			return "", fmt.Errorf("inline attachments: %w", err)
+			return nil, fmt.Errorf("inline attachments: %w", err)
 		}
 
 		// Unlike SMTP, Gmail derives recipients from the message headers, so Bcc
@@ -70,10 +72,19 @@ func buildRawMessage(config *Config) (string, error) {
 			HostID:           hostFromEmail(config.Mailbox),
 		})
 		if err != nil {
-			return "", fmt.Errorf("failed to build message: %w", err)
+			return nil, fmt.Errorf("failed to build message: %w", err)
 		}
 	}
+	return raw, nil
+}
 
+// buildRawMessage returns the message base64url-encoded for the Gmail API's Raw
+// field. Shared by the send and draft paths.
+func buildRawMessage(config *Config) (string, error) {
+	raw, err := composeMessage(config)
+	if err != nil {
+		return "", err
+	}
 	// Gmail requires the message base64url-encoded into Raw; the SDK does not
 	// encode it for you (standard base64 silently fails).
 	return base64.URLEncoding.EncodeToString(raw), nil
@@ -106,7 +117,7 @@ func SendEmail(ctx context.Context, svc *gmailapi.Service, config *Config, csv l
 	status := StatusSuccess
 	var returnErr error
 	if err != nil {
-		enriched := enrichGmailAPIError(err, "sendmail")
+		enriched := send.WithVerdict(enrichGmailAPIError(err, "sendmail"), gmailVerdict(err))
 		log.Printf("Error sending mail: %v", enriched)
 		status = fmt.Sprintf("%s: %v", StatusError, enriched)
 		returnErr = enriched
@@ -371,12 +382,14 @@ func exportMessages(ctx context.Context, svc *gmailapi.Service, config *Config, 
 	}
 
 	success := 0
+	var failures []error
 	results := make([]exportResult, 0, len(listRes.Messages))
 	for _, m := range listRes.Messages {
 		filePath, exportErr := exportMessageToEML(ctx, svc, config, m.Id, dir)
 		if exportErr != nil {
 			log.Printf("Error exporting message %s: %v", m.Id, exportErr)
 			rlog.Write(ActionExportMessages, StatusError, config.Mailbox, exportErr.Error(), m.Id, "")
+			failures = append(failures, exportErr)
 			continue
 		}
 		success++
@@ -393,7 +406,7 @@ func exportMessages(ctx context.Context, svc *gmailapi.Service, config *Config, 
 	} else {
 		fmt.Printf("Successfully exported %d/%d messages.\n", success, len(listRes.Messages))
 	}
-	return nil
+	return export.Incomplete("exported", len(listRes.Messages), failures)
 }
 
 // deleteMessages searches for matching messages and moves each one to Gmail's
@@ -427,6 +440,7 @@ func deleteMessages(ctx context.Context, svc *gmailapi.Service, config *Config, 
 	}
 
 	success := make([]string, 0, len(listRes.Messages))
+	var failures []error
 	for _, message := range listRes.Messages {
 		err := retryGmail(ctx, config, func() error {
 			_, apiErr := svc.Users.Messages.Trash("me", message.Id).Context(ctx).Do()
@@ -436,6 +450,7 @@ func deleteMessages(ctx context.Context, svc *gmailapi.Service, config *Config, 
 			deleteErr := enrichGmailAPIError(err, ActionDeleteMessages)
 			log.Printf("Error moving message %s to Trash: %v", message.Id, deleteErr)
 			rlog.Write(ActionDeleteMessages, StatusError, config.Mailbox, deleteErr.Error(), message.Id)
+			failures = append(failures, deleteErr)
 			continue
 		}
 		success = append(success, message.Id)
@@ -450,7 +465,7 @@ func deleteMessages(ctx context.Context, svc *gmailapi.Service, config *Config, 
 	} else {
 		fmt.Printf("Successfully moved %d/%d messages to Trash.\n", len(success), len(listRes.Messages))
 	}
-	return nil
+	return export.Incomplete("deleted", len(listRes.Messages), failures)
 }
 
 // exportMessageToEML fetches a message's raw RFC822 content, base64url-decodes
@@ -472,8 +487,8 @@ func exportMessageToEML(ctx context.Context, svc *gmailapi.Service, config *Conf
 	}
 
 	filename := fmt.Sprintf("msg_%s.eml", export.SanitizeFilename(id))
-	filePath := filepath.Join(dir, filename)
-	if err := export.WriteFile(filePath, raw); err != nil {
+	filePath, err := export.WriteUnique(filepath.Join(dir, filename), raw)
+	if err != nil {
 		return "", fmt.Errorf("failed to write EML file: %w", err)
 	}
 	logVerbose(config.VerboseMode, "Exported message to %s", filePath)
@@ -814,7 +829,7 @@ func buildSearchQuery(messageID, subject string) string {
 		parts = append(parts, "rfc822msgid:"+strings.Trim(messageID, "<>"))
 	}
 	if subject != "" {
-		parts = append(parts, fmt.Sprintf("subject:(%s)", subject))
+		parts = append(parts, fmt.Sprintf("subject:\"%s\"", subject)) // quoted: operators have no effect
 	}
 	return strings.Join(parts, " ")
 }

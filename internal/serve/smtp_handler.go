@@ -16,6 +16,8 @@ type smtpSendRequest struct {
 	Subject  string   `json:"subject"`
 	Body     string   `json:"body,omitempty"`
 	Priority string   `json:"priority,omitempty"` // high, normal, low (default: normal)
+
+	IdempotencyKey string `json:"idempotencyKey,omitempty" jsonschema:"optional: repeating a call with the same key and content does not send the email again"`
 }
 
 func (s *Server) handleSMTPSendMail(w http.ResponseWriter, r *http.Request) {
@@ -27,15 +29,5 @@ func (s *Server) handleSMTPSendMail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	csvLogger := newServeCSVLogger(s.logger, "smtp-sendmail")
-	if csvLogger != nil {
-		defer func() { _ = csvLogger.Close() }()
-	}
-
-	if se := s.sendSMTP(r.Context(), req, csvLogger); se != nil {
-		writeSendError(w, se)
-		return
-	}
-
-	writeJSON(w, http.StatusOK, apiResponse{Status: "ok"})
+	s.respond(w, r, s.smtpOutgoing(req))
 }

@@ -67,14 +67,19 @@ func testStartTLS(ctx context.Context, config *Config, csvLogger logger.Logger, 
 		MaxVersion:         tlsVersion, // Force exact TLS version
 	}
 
-	dialer := &net.Dialer{Timeout: config.Timeout}
-
 	var connState *tls.ConnectionState
 	var tlsConn *tls.Conn
 
 	if config.IMAPS {
 		// Implicit TLS: handshake immediately after TCP connect.
-		conn, err := tls.DialWithDialer(dialer, "tcp", address, tlsConfig)
+		plainConn, err := network.Dial(ctx, address, config.ProxyURL, config.Timeout)
+		var conn *tls.Conn
+		if err == nil {
+			conn = tls.Client(plainConn, tlsConfig)
+			if err = tlsutil.Handshake(ctx, conn, config.Timeout); err != nil {
+				_ = plainConn.Close()
+			}
+		}
 		if err != nil {
 			logger.LogError(slogLogger, "IMAPS connection failed", "error", err)
 			writeFailure("N/A (IMAPS)", err.Error())
@@ -94,7 +99,7 @@ func testStartTLS(ctx context.Context, config *Config, csvLogger logger.Logger, 
 			logger.LogWarn(slogLogger, "Failed to read IMAPS greeting", "error", err)
 		}
 	} else {
-		conn, err := dialer.DialContext(ctx, "tcp", address)
+		conn, err := network.Dial(ctx, address, config.ProxyURL, config.Timeout)
 		if err != nil {
 			logger.LogError(slogLogger, "Connection failed", "error", err)
 			writeFailure("unknown", err.Error())

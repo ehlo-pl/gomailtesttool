@@ -11,6 +11,10 @@
 #   SMTPPORT, SMTPUSERNAME, SMTPPASSWORD, SMTPFROM,
 #   SMTPSTARTTLS, SMTPSMTPS, SMTPSKIPVERIFY, SMTPTLSVERSION,
 #   SMTPAUTHMETHOD, SMTPTIMEOUT
+#
+# Optional: SERVE_QUEUE=auto (default) stores messages that the mail server
+# could not accept yet on the gomailtest-queue volume and delivers them later;
+# always stores every message, off none (docs/queue.md).
 
 services:
   gomailtest-serve:
@@ -35,6 +39,10 @@ services:
       SMTPTLSVERSION: "${SMTPTLSVERSION:-1.2}"
       SMTPAUTHMETHOD: "${SMTPAUTHMETHOD:-auto}"
       SMTPTIMEOUT: "${SMTPTIMEOUT:-}"
+      SERVE_QUEUE: "${SERVE_QUEUE:-auto}"
+      GOMAILTEST_QUEUE_DB: "/var/lib/gomailtest/queue.db"
+    volumes:
+      - gomailtest-queue:/var/lib/gomailtest
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8080/health || exit 1"]
@@ -42,3 +50,6 @@ services:
       timeout: 5s
       retries: 3
       start_period: 5s
+
+volumes:
+  gomailtest-queue:

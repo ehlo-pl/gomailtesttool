@@ -1,6 +1,6 @@
 # deletemessages
 
-Deletes messages that match a Message-ID and/or subject. Only msgraph asks before deleting; **all the others delete as soon as they are run**. A subject is a substring match, so check what it matches first, for example with [exportmessages](exportmessages.md) and the same criteria.
+Deletes messages that match a Message-ID and/or subject. The exit code is `1` if any of them could not be deleted. Only msgraph asks before deleting; **all the others delete as soon as they are run**. A subject is a substring match, so check what it matches first, for example with [exportmessages](exportmessages.md) and the same criteria.
 
 ## Commands
 

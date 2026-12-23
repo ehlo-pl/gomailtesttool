@@ -88,7 +88,7 @@ gomailtest ews testauth --host mail.example.com \
 gomailtest ews testauth --host mail.example.com \
     --username user@example.com --accesstoken "eyJ0..."
 
-# With mailbox impersonation
+# Act as another mailbox (see "Impersonation")
 gomailtest ews testauth --host mail.example.com \
     --username "CORP\serviceaccount" --password "secret" \
     --mailbox targetuser@example.com
@@ -320,9 +320,9 @@ Testing EWS Free/Busy for 1 mailbox(es) via https://mail.example.com:443/EWS/Exc
 
 ### sendmail — Send an Email
 
-Sends an email via EWS `CreateItem` with `MessageDisposition="SendAndSaveCopy"`
-(the sent message is saved to Sent Items). The sender is always the
-authenticated (or impersonated) user.
+Sends an email via EWS `CreateItem`. A copy is kept in Sent Items only with
+`--save-to-sent`. The sender is the authenticated user, or the mailbox given with
+`--mailbox` (see [Impersonation](#impersonation)).
 
 ```powershell
 gomailtest ews sendmail --host mail.example.com \
@@ -343,7 +343,7 @@ gomailtest ews sendmail --host mail.example.com \
 - `--template` with a `.eml` file parses the rendered message and maps its
   recognised fields (`To`/`Cc`/`Subject`/text and HTML bodies) onto
   `CreateItem`; recipient flags win over the EML headers when both are given.
-  The EML `From` header is ignored (EWS sends as the authenticated user), and
+  The EML `From` header is ignored (EWS sends as the authenticated or impersonated user), and
   `Bcc` recipients and headers without a `CreateItem` mapping are logged as
   skipped. Any other extension is rendered and used as the HTML body.
   Mutually exclusive with `--body`/`--bodyhtml`.
@@ -370,7 +370,7 @@ in a generated header value. Both options are available on `draft` as well.
 
 ### exportmessages — Search and Export Messages as .eml
 
-Searches the Inbox by `--messageid` and/or `--subject` (substring match) via
+Searches all mail folders by `--messageid` and/or `--subject` (substring match) via
 `FindItem`, fetches the raw MIME content of each match via `GetItem`, and
 writes it as a `.eml` file to the export directory. At least one of
 `--messageid` or `--subject` is required.
@@ -418,7 +418,7 @@ gomailtest ews exportmessages --host mail.example.com --username "CORP\user" \
 | `--accesstoken` | | OAuth2 Bearer token |
 | `--authmethod` | `auto` | Auth method: `NTLM`, `Basic`, `Bearer`, `auto` |
 | `--domain` | | AD domain for NTLM (optional; can be embedded in username) |
-| `--mailbox` | | Target mailbox SMTP address for impersonation (most actions); **required** primary Free/Busy mailbox for `freebusy` |
+| `--mailbox` | | SMTP address of the mailbox to act as, see [Impersonation](#impersonation); **required** primary Free/Busy mailbox for `freebusy` |
 | `--to` / `--cc` | | Comma-separated recipients (sendmail, sendinvite/getschedule/findtimeslot use `--to` as a single recipient; freebusy uses `--to` for optional additional mailboxes) |
 | `--subject` | `Automated Tool Notification` (empty for exportmessages) | Email subject (sendmail); subject substring to search for (exportmessages) |
 | `--body` | test message | Email body text (sendmail) |
@@ -523,11 +523,30 @@ _ewstool_getfolder_20260427.csv
 _ewstool_autodiscover_20260427.csv
 ```
 
+## Impersonation
+
+With `--mailbox` every action except `testconnect`, `autodiscover` and `freebusy`
+works on that mailbox instead of the account's own: `sendmail` sends as its
+owner, and `deletemessages` deletes there. The request contains the EWS
+`ExchangeImpersonation` header with the SMTP address.
+
+The account needs the `ApplicationImpersonation` role. In the Exchange
+Management Shell, limited to the members of a management scope:
+
+```powershell
+New-ManagementScope -Name "gomailtest" -RecipientRestrictionFilter "Name -eq 'target'"
+New-ManagementRoleAssignment -Name "gomailtest" -Role ApplicationImpersonation -User "CORP\serviceaccount" -CustomRecipientWriteScope "gomailtest"
+```
+
+Without the scope, the account may act as every mailbox. If `--mailbox` is equal
+to `--username`, no impersonation is requested and no role is needed.
+
 ## Troubleshooting
 
 | Error | Cause | Resolution |
 |-------|-------|------------|
 | `HTTP 401 Unauthorized` on testconnect | Expected — server is alive, needs auth | Use `testauth` with credentials |
+| `the account may not act as ...` | The account may not impersonate the mailbox of `--mailbox` | Assign the `ApplicationImpersonation` role, see [Impersonation](#impersonation) |
 | `HTTP 403 Forbidden` | EWS blocked or insufficient permissions | Check EWS is enabled; verify CAS settings |
 | `x509: certificate signed by unknown authority` | Self-signed or private CA cert | Use `--skipverify` for testing only |
 | `connection refused` | Wrong host/port or firewall | Verify `--host` and `--port`; check firewall rules |

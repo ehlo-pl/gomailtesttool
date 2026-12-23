@@ -73,7 +73,7 @@ This document provides a comprehensive comparison of all protocols supported by 
 | Get Folder | - | - | - | - | ✅ `getfolder` | - |
 | Autodiscover | - | - | - | - | ✅ `autodiscover` | - |
 
-Deprecated / alias actions (still work): `jmap getmailboxes` (alias of `listfolders`), `msgraph getinbox` / `gmail getinbox` (use `listmail`), `msgraph exportinbox` (use `exportmessages --folder inbox`), `msgraph searchandexport` (use `exportmessages --messageid`), `gmail searchandexport` (alias of `exportmessages`). See [ACTIONS.md](ACTIONS.md).
+Deprecated / alias actions (still work): `jmap getmailboxes` (alias of `listfolders`), `msgraph getinbox` / `gmail getinbox` (use `listmail`), `msgraph exportinbox` (use `exportmessages --folder inbox`), `msgraph searchandexport` (use `exportmessages --messageid`), `gmail searchandexport` (alias of `exportmessages`). See [docs/actions](actions/README.md).
 
 ---
 
@@ -250,7 +250,7 @@ gomailtest msgraph exportmessages --bearertoken "eyJ0..." \
 
 `dmarcanalyzer` (built from `apps/DMARCanalyzer`, `make build-dmarc`) reuses the msgraph, gmail, imap and pop3
 connection settings to collect DMARC aggregate report e-mails as `.eml`, extract them into SQLite and report
-by period. See [apps/DMARCanalyzer/README.md](apps/DMARCanalyzer/README.md).
+by period. See [apps/DMARCanalyzer/README.md](../apps/DMARCanalyzer/README.md).
 
 ```bash
 dmarcanalyzer collect imap --host imap.example.com --imaps --username dmarc@example.com --password "..." --folder DMARC
@@ -263,7 +263,7 @@ dmarcanalyzer report --period week --last 90d --format html --out dmarc.html
 
 `testmailflow` (built from `apps/TestMailFlow`, `make build-tmf`) sends probe messages over SMTP or Microsoft Graph
 and verifies over Graph, Gmail, IMAP or POP3 that they arrive, as a Windows service or foreground process.
-See [apps/TestMailFlow/README.md](apps/TestMailFlow/README.md).
+See [apps/TestMailFlow/README.md](../apps/TestMailFlow/README.md).
 
 ```bash
 testmailflow validate --config tmf.yaml --connect
@@ -305,15 +305,15 @@ All platforms build a single `gomailtest` binary (see [BUILD.md](BUILD.md) for c
 
 ## See Also
 
-- [README.md](README.md) - Project overview
+- [README.md](../README.md) - Project overview
 - [BUILD.md](BUILD.md) - Build instructions
-- [docs/protocols/msgraph.md](docs/protocols/msgraph.md) - Microsoft Graph examples and reference
+- [docs/protocols/msgraph.md](protocols/msgraph.md) - Microsoft Graph examples and reference
 
 ### Protocol-Specific Documentation
 
-- [docs/protocols/ews.md](docs/protocols/ews.md) - EWS protocol documentation
-- [docs/protocols/msgraph.md](docs/protocols/msgraph.md) - Microsoft Graph protocol documentation
-- [docs/protocols/smtp.md](docs/protocols/smtp.md) - SMTP protocol documentation
-- [docs/protocols/imap.md](docs/protocols/imap.md) - IMAP protocol documentation
-- [docs/protocols/pop3.md](docs/protocols/pop3.md) - POP3 protocol documentation
-- [docs/protocols/jmap.md](docs/protocols/jmap.md) - JMAP protocol documentation
+- [docs/protocols/ews.md](protocols/ews.md) - EWS protocol documentation
+- [docs/protocols/msgraph.md](protocols/msgraph.md) - Microsoft Graph protocol documentation
+- [docs/protocols/smtp.md](protocols/smtp.md) - SMTP protocol documentation
+- [docs/protocols/imap.md](protocols/imap.md) - IMAP protocol documentation
+- [docs/protocols/pop3.md](protocols/pop3.md) - POP3 protocol documentation
+- [docs/protocols/jmap.md](protocols/jmap.md) - JMAP protocol documentation

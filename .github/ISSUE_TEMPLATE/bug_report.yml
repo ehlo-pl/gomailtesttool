@@ -1,0 +1,98 @@
+name: Bug report
+description: Report a problem with gomailtest or one of its applications
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. Remove passwords, tokens, keys, and the names and addresses of real people from everything you paste.
+
+        **Security problems:** do not report them here. Follow the [security policy](https://github.com/ehlo-pl/gomailtesttool/blob/main/.github/SECURITY.md).
+
+        AI tools may be used, but a person remains responsible for the report. See the [Code of Conduct](https://github.com/ehlo-pl/gomailtesttool/blob/main/.github/CODE_OF_CONDUCT.md).
+  - type: dropdown
+    id: program
+    attributes:
+      label: Program
+      options:
+        - gomailtest
+        - gomailtest-exchange
+        - gomailtest-gmail
+        - dmarcanalyzer
+        - testmailflow
+        - warmingup
+        - hybridtest
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `--version`.
+      placeholder: "4.3.19"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: "Windows 11, Ubuntu 24.04, macOS 15, Docker"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Protocol or area
+      multiple: true
+      options:
+        - SMTP
+        - IMAP
+        - POP3
+        - JMAP
+        - EWS
+        - Microsoft Graph
+        - Gmail
+        - serve (HTTP or MCP)
+        - Message queue
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: server
+    attributes:
+      label: Mail server or service
+      description: Product and version, if you know them.
+      placeholder: "Exchange Server 2019, Exchange Online, Postfix, Dovecot"
+    validations:
+      required: false
+  - type: textarea
+    id: command
+    attributes:
+      label: Command and settings
+      description: The complete command, and the environment variables or config file it uses. Replace secrets and real addresses.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Include the exit code if it matters.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: The output with `--verbose`, if possible. It can contain addresses and subjects, so check it before you paste it.
+      render: text
+    validations:
+      required: false

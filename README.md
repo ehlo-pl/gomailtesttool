@@ -4,6 +4,10 @@ Portable CLI for testing email infrastructure: SMTP, IMAP, POP3, JMAP, and Micro
 
 **Repository:** [https://github.com/ehlo-pl/gomailtesttool](https://github.com/ehlo-pl/gomailtesttool)
 
+## Note - see for some alternatives 
+
+it's some testing tool, not always consiered on real production (but it could be useful), rather for testing if my happy path is fullfiled. I would be happy if you use it, but please at least look on some [alternatives for gomailtesttool](ALTERNATIVES.md).
+
 ## Commands
 
 ```bash
@@ -290,7 +294,7 @@ Companion applications such as `dmarcanalyzer` and `testmailflow` add workflows 
 4. **Keep output automation-friendly.** Reserve stdout for requested results; send progress and diagnostics to stderr or the configured service log. Shared fetch/send implementations must stay quiet. Document output formats and exit codes, and distinguish operational failures from workflow results, such as a mailbox access failure versus a missing message.
 5. **Respect protocol semantics and resource lifetimes.** Pass contexts through network and database operations, use bounded timeouts and retries, and close sessions, senders and stores on every exit path. Serialize access to each `send.Sender`. Treat message keys as protocol-specific and persist them with their mailbox/source identity; IMAP keys include UIDVALIDITY, while POP3 uses UIDL and commits deletions when the session closes.
 6. **Make stateful work restart-safe and deletion opt-in.** Persist progress and deduplication keys so retries and restarts do not silently lose work or repeatedly process the same message. Delete only explicitly selected messages after successful processing, with documented confirmation and provider-specific behavior. Use read-only mailbox permissions unless deletion is enabled.
-7. **Protect credentials and untrusted content.** Never commit real credentials or expose them in logs, reports or metrics. Protect configuration, message files and databases with owner-only permissions or Windows ACLs. Treat downloaded MIME, XML and archives as untrusted: bound parsing/decompression and escape content for each output format. Services must use non-interactive authentication; network endpoints need an explicit trust boundary and restricted exposure. Follow [SECURITY.md](SECURITY.md).
+7. **Protect credentials and untrusted content.** Never commit real credentials or expose them in logs, reports or metrics. Protect configuration, message files and databases with owner-only permissions or Windows ACLs. Treat downloaded MIME, XML and archives as untrusted: bound parsing/decompression and escape content for each output format. Services must use non-interactive authentication; network endpoints need an explicit trust boundary and restricted exposure. Follow [SECURITY.md](.github/SECURITY.md).
 8. **Preserve portable deployment.** Prefer a standalone, pure-Go binary without CGO or external runtime dependencies, as the existing applications do. Keep platform-specific service and logging code behind build tags, with appropriate implementations for other platforms. Store writable state in an application data directory, not the source tree or binary directory.
 9. **Ship documentation, tests and build integration together.** Add an application README covering build commands, configuration, permissions, output, state and platform limitations, and link it here. Add focused tests using synthetic messages or fake fetch/send implementations; keep credential-dependent integration tests opt-in. Run affected tests and the repository's formatter/linter, and check supported platform builds. Register the binary in `Makefile`, `build-all.ps1` and `.github/workflows/build.yml`, including release packaging.
 
@@ -298,6 +302,7 @@ Use [DMARCanalyzer](apps/DMARCanalyzer/README.md) as a collection/reporting exam
 
 ### Protocol Docs
 - [docs/actions/](docs/actions/README.md) — common actions compared across protocols
+- [docs/queue.md](docs/queue.md) — persistent message queue for all `sendmail` commands
 - [docs/protocols/smtp.md](docs/protocols/smtp.md) — SMTP tool
 - [docs/protocols/imap.md](docs/protocols/imap.md) — IMAP tool
 - [docs/protocols/pop3.md](docs/protocols/pop3.md) — POP3 tool
@@ -317,7 +322,7 @@ Use [DMARCanalyzer](apps/DMARCanalyzer/README.md) as a collection/reporting exam
 - [BUILD.md](docs/BUILD.md) — Build instructions
 - [docs/protocols/msgraph.md](docs/protocols/msgraph.md) — Microsoft Graph examples, CSV schemas, and tips
 - [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) — Common errors and solutions
-- [SECURITY.md](SECURITY.md) — Security policy and threat model
+- [SECURITY.md](.github/SECURITY.md) — Security policy and threat model
 - [RELEASE.md](docs/RELEASE.md) — Release process and versioning policy
 
 ## Security
@@ -327,7 +332,7 @@ The protocol commands are diagnostic CLI tools designed for authorized personnel
 - CLI flags and environment variables are **trusted input** from authorized users
 - CLI commands are **not designed** for untrusted web/API input; `serve` requires network restrictions and protected transport for remote access
 - Defense-in-depth measures: CRLF sanitization, password masking in logs
-- See [SECURITY.md](SECURITY.md#serve-mode-trust-boundary) for the complete threat model and serve deployment requirements
+- See [SECURITY.md](.github/SECURITY.md#serve-mode-trust-boundary) for the complete threat model and serve deployment requirements
 
 ## License
 

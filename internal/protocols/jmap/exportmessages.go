@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -71,6 +70,7 @@ func exportMessages(ctx context.Context, config *Config, csvLogger logger.Logger
 	}
 
 	successCount := 0
+	var failures []error
 	for _, email := range emails {
 		msgId := ""
 		if len(email.MessageId) > 0 {
@@ -80,6 +80,7 @@ func exportMessages(ctx context.Context, config *Config, csvLogger logger.Logger
 		if config.Action == ActionDeleteMessages {
 			if err := client.DeleteEmails(ctx, accountId, []protocol.Id{email.Id}); err != nil {
 				writeRow(msgId, email.Subject, "", err.Error())
+				failures = append(failures, err)
 				continue
 			}
 			fmt.Printf("  Deleted: %s\n", email.Subject)
@@ -93,18 +94,22 @@ func exportMessages(ctx context.Context, config *Config, csvLogger logger.Logger
 		if dlErr != nil {
 			logger.LogError(slogLogger, "Failed to download blob", "email_id", email.Id, "error", dlErr)
 			writeRow(msgId, email.Subject, "", dlErr.Error())
+			failures = append(failures, dlErr)
 			continue
 		}
 
-		if writeErr := os.WriteFile(blobName, emlData, 0600); writeErr != nil {
+		blobName, writeErr := export.WriteUnique(blobName, emlData)
+		if writeErr != nil {
 			logger.LogError(slogLogger, "Failed to write .eml file", "path", blobName, "error", writeErr)
 			writeRow(msgId, email.Subject, "", writeErr.Error())
+			failures = append(failures, writeErr)
 			continue
 		}
 
 		if config.Delete {
 			if err := client.DeleteEmails(ctx, accountId, []protocol.Id{email.Id}); err != nil {
 				writeRow(msgId, email.Subject, blobName, err.Error())
+				failures = append(failures, fmt.Errorf("exported, but not deleted: %w", err))
 				continue
 			}
 			fmt.Printf("  Deleted: %s\n", email.Subject)
@@ -123,7 +128,7 @@ func exportMessages(ctx context.Context, config *Config, csvLogger logger.Logger
 	fmt.Printf("\n✓ %s %d/%d messages\n", strings.ToUpper(action[:1])+action[1:], successCount, len(emails))
 	logger.LogInfo(slogLogger, config.Action+" completed",
 		"total", len(emails), "success", successCount)
-	return nil
+	return export.Incomplete(action, len(emails), failures)
 }
 
 // buildEMLFilename constructs a safe .eml file path under exportDir.
@@ -136,5 +141,5 @@ func buildEMLFilename(email protocol.Email, exportDir string) string {
 	if len(name) > 80 {
 		name = name[:80]
 	}
-	return filepath.Join(exportDir, name+"_"+string(email.Id)+".eml")
+	return filepath.Join(exportDir, name+"_"+export.SanitizeFilename(string(email.Id))+".eml")
 }

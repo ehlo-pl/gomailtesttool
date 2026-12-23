@@ -9,6 +9,7 @@ package mime
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/base64"
 	"fmt"
 	"io"
@@ -370,12 +371,13 @@ func PriorityHeaderLines(priority string) []string {
 }
 
 // GenerateMessageID creates a unique Message-ID value (without angle brackets)
-// of the form "<timestamp>.<tool>@<host>". If host is empty, tool is used as
-// the host portion.
+// of the form "<timestamp>.<random>.<tool>@<host>". The random part keeps
+// messages created at the same clock tick apart. If host is empty, tool is used
+// as the host portion.
 func GenerateMessageID(host, tool string) string {
 	timestamp := time.Now().UnixNano()
 	if host == "" {
 		host = tool
 	}
-	return fmt.Sprintf("%d.%s@%s", timestamp, tool, host)
+	return fmt.Sprintf("%d.%s.%s@%s", timestamp, strings.ToLower(rand.Text()[:12]), tool, host)
 }

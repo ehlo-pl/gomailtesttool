@@ -746,13 +746,14 @@ func TestXOAUTH2Auth_Next(t *testing.T) {
 		accessToken: "token123",
 	}
 
-	// XOAUTH2 is single-step, Next should return nil
+	// A challenge means that the token was refused. nil would end the exchange
+	// without the server's final reply.
 	resp, err := auth.Next([]byte("error response"), true)
 	if err != nil {
 		t.Errorf("xoauth2Auth.Next() unexpected error = %v", err)
 	}
-	if resp != nil {
-		t.Errorf("xoauth2Auth.Next() should return nil, got %v", resp)
+	if resp == nil || len(resp) != 0 {
+		t.Errorf("xoauth2Auth.Next() should return an empty answer, got %v", resp)
 	}
 
 	// Also test with more=false

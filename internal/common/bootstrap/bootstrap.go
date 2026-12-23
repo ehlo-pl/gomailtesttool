@@ -10,8 +10,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/spf13/viper"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
+	"github.com/spf13/viper"
 )
 
 // SetupSignalContext returns a context cancelled on SIGINT/SIGTERM.
@@ -35,18 +35,19 @@ func SetupSignalContext() (context.Context, context.CancelFunc) {
 // from raw config primitives. Callers decide whether a non-nil error is fatal.
 //
 // The slog logger is always returned (never nil) so callers can log the
-// failure. The file logger is nil when an error is returned.
+// failure. The file logger is never nil either: when an error is returned it is
+// one that writes no file, so callers can warn and continue.
 func InitLoggers(toolName, action string, verbose bool, logLevel, logFormat string) (*slog.Logger, logger.Logger, error) {
 	slogLogger := logger.SetupLogger(verbose, logLevel)
 
 	format, err := logger.ParseLogFormat(logFormat)
 	if err != nil {
-		return slogLogger, nil, fmt.Errorf("invalid log format: %w", err)
+		return slogLogger, logger.Discard(), fmt.Errorf("invalid log format: %w", err)
 	}
 
 	fileLogger, err := logger.NewLogger(format, toolName, action)
 	if err != nil {
-		return slogLogger, nil, fmt.Errorf("failed to initialize file logger: %w", err)
+		return slogLogger, logger.Discard(), fmt.Errorf("failed to initialize file logger: %w", err)
 	}
 
 	return slogLogger, fileLogger, nil

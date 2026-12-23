@@ -1,21 +1,20 @@
 package serve
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
 
+	"github.com/ehlo-pl/gomailtesttool/internal/backends"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/bootstrap"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
-	"github.com/ehlo-pl/gomailtesttool/internal/protocols/ews"
-	"github.com/ehlo-pl/gomailtesttool/internal/protocols/gmail"
-	"github.com/ehlo-pl/gomailtesttool/internal/protocols/msgraph"
-	"github.com/ehlo-pl/gomailtesttool/internal/protocols/smtp"
-	msgraphsdk "github.com/microsoftgraph/msgraph-sdk-go"
+	"github.com/ehlo-pl/gomailtesttool/internal/queue"
+	"github.com/ehlo-pl/gomailtesttool/internal/queuecmd"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
-	gmailapi "google.golang.org/api/gmail/v1"
 )
 
 // NewCmd returns the "serve" cobra.Command.
@@ -36,8 +35,15 @@ HTTP endpoints:
   POST /msgraph/sendmail send email via Microsoft Graph
   POST /ews/sendmail     send email via EWS
   POST /gmail/sendmail   send email via the Gmail API
+  GET  /queue            totals of the message queue (unless --queue=off)
+  GET  /queue/{id}       delivery state of a queued message (unless --queue=off)
 
 All non-health endpoints require the X-API-Key header.
+
+By default (--queue=auto) a message that the mail server could not accept because of a
+temporary problem is stored in a persistent queue, unencrypted, and delivered later; the
+answer is then 202 with status "queued". With --queue=always every message is queued.
+See 'gomailtest queue --help'.
 
 The same sendmail capabilities are also exposed over MCP (Model Context Protocol):
   - Streamable HTTP at POST /mcp on the HTTP server (behind X-API-Key), enabled by
@@ -91,114 +97,41 @@ The same sendmail capabilities are also exposed over MCP (Model Context Protocol
 				slogger, _, _ = bootstrap.InitLoggers("servetool", "serve", false, "INFO", "csv")
 			}
 
-			// Load SMTP base config from SMTP* env vars, with defaults from the
-			// "smtp" section of --config (if provided).
-			smtpViper := viper.New()
-			smtp.BindEnvs(smtpViper)
-			if err := bootstrap.LoadConfigFileSection(smtpViper, configPath, "smtp"); err != nil {
+			set, err := backends.Load(ctx, configPath, slogger, func(p backends.Problem) {
+				if p.Backend == "jmap" { // no endpoint; only used to deliver queued messages
+					if !p.Unset {
+						slogger.Warn(p.Reason, "error", p.Err)
+					}
+					return
+				}
+				args := []any{}
+				if p.Err != nil {
+					args = append(args, "error", p.Err)
+				}
+				slogger.Warn(fmt.Sprintf("%s — POST /%s/sendmail will return 503", p.Reason, p.Backend), args...)
+			})
+			if err != nil {
 				return err
 			}
-			smtpBase := smtp.ConfigFromViper(smtpViper)
-			smtpBase.Action = smtp.ActionSendMail
-			if smtpBase.Host == "" {
-				slogger.Warn("SMTPHOST not set — POST /smtp/sendmail will return 503")
-				smtpBase = nil
-			}
 
-			// Load MS Graph base config and create client — resolve all values before
-			// calling New() so the constructor receives the final state directly.
-			// Defaults come from the "msgraph" section of --config (if provided).
-			var msgraphBase *msgraph.Config
-			var graphClient *msgraphsdk.GraphServiceClient
-
-			msgraphViper := viper.New()
-			msgraph.BindEnvs(msgraphViper)
-			if err := bootstrap.LoadConfigFileSection(msgraphViper, configPath, "msgraph"); err != nil {
+			srv := New(cfg, set.SMTP, set.Graph, set.GraphClient, set.EWS, set.Gmail, set.GmailService, slogger)
+			mode, err := queue.ParseMode(v.GetString("queue"))
+			if err != nil {
 				return err
 			}
-			loadedBase := msgraph.ConfigFromViper(msgraphViper)
-			loadedBase.Action = msgraph.ActionSendMail
-
-			if loadedBase.TenantID == "" || loadedBase.ClientID == "" {
-				slogger.Warn("MSGRAPHTENANTID or MSGRAPHCLIENTID not set — POST /msgraph/sendmail will return 503")
-			} else if loadedBase.Delegated && loadedBase.BearerToken == "" {
-				// Delegated device-code/browser flows need an interactive sign-in,
-				// which would block headless server startup on a console prompt.
-				slogger.Warn("MSGRAPHDELEGATED requires an interactive sign-in the server cannot perform — set MSGRAPHBEARERTOKEN or unset MSGRAPHDELEGATED; POST /msgraph/sendmail will return 503")
-			} else {
-				if loadedBase.ProxyURL != "" {
-					os.Setenv("HTTP_PROXY", loadedBase.ProxyURL)  //nolint:errcheck
-					os.Setenv("HTTPS_PROXY", loadedBase.ProxyURL) //nolint:errcheck
-				}
-				gc, err := msgraph.NewGraphServiceClient(ctx, loadedBase, slogger)
-				if err != nil {
-					slogger.Warn("MS Graph client init failed — POST /msgraph/sendmail will return 503", "error", err)
-				} else {
-					msgraphBase = loadedBase
-					graphClient = gc
+			if mode != queue.ModeOff {
+				stop, err := startQueue(ctx, v, mode, srv, set, mcpStdio, slogger)
+				switch {
+				case err == nil:
+					// Runs after the server has stopped accepting messages.
+					defer stop()
+				case mode == queue.ModeAlways || errors.Is(err, errQueueSettings):
+					return err
+				default:
+					slogger.Warn("The queue is not available; messages are only sent directly", "error", err)
+					srv.QueueBroken()
 				}
 			}
-
-			// Load EWS base config from EWS* env vars, with defaults from the
-			// "ews" section of --config (if provided). Validate it as for
-			// testauth (host + credentials, auth method resolved) — recipients
-			// and content are validated per request.
-			var ewsBase *ews.Config
-			ewsViper := viper.New()
-			ews.BindEnvs(ewsViper)
-			if err := bootstrap.LoadConfigFileSection(ewsViper, configPath, "ews"); err != nil {
-				return err
-			}
-			loadedEWS := ews.ConfigFromViper(ewsViper)
-			loadedEWS.Action = ews.ActionTestAuth
-			if loadedEWS.Host == "" {
-				slogger.Warn("EWSHOST not set — POST /ews/sendmail will return 503")
-			} else if err := ews.ValidateConfig(loadedEWS); err != nil {
-				slogger.Warn("EWS configuration invalid — POST /ews/sendmail will return 503", "error", err)
-			} else {
-				loadedEWS.Action = ews.ActionSendMail
-				ewsBase = loadedEWS
-			}
-
-			// Load Gmail base config from GMAIL* env vars, with defaults from the
-			// "gmail" section of --config (if provided), and build the Gmail
-			// service once. Service-account and bearer-token auth make no
-			// network call until the first send.
-			var gmailBase *gmail.Config
-			var gmailSvc *gmailapi.Service
-			gmailViper := viper.New()
-			gmail.BindEnvs(gmailViper)
-			if err := bootstrap.LoadConfigFileSection(gmailViper, configPath, "gmail"); err != nil {
-				return err
-			}
-			loadedGmail := gmail.ConfigFromViper(gmailViper)
-			loadedGmail.Action = gmail.ActionSendMail
-			switch {
-			case loadedGmail.CredentialsFile == "" && loadedGmail.BearerToken == "" && !loadedGmail.OAuth:
-				slogger.Warn("GMAILCREDENTIALS or GMAILBEARERTOKEN not set — POST /gmail/sendmail will return 503")
-			case loadedGmail.OAuth:
-				// The interactive OAuth loopback flow opens a browser, which a
-				// headless server cannot do.
-				slogger.Warn("GMAILOAUTH requires an interactive sign-in the server cannot perform — use GMAILCREDENTIALS (service account) or GMAILBEARERTOKEN; POST /gmail/sendmail will return 503")
-			default:
-				if err := gmail.ValidateConfig(loadedGmail); err != nil {
-					slogger.Warn("Gmail configuration invalid — POST /gmail/sendmail will return 503", "error", err)
-					break
-				}
-				if loadedGmail.ProxyURL != "" {
-					os.Setenv("HTTP_PROXY", loadedGmail.ProxyURL)  //nolint:errcheck
-					os.Setenv("HTTPS_PROXY", loadedGmail.ProxyURL) //nolint:errcheck
-				}
-				svc, err := gmail.NewGmailService(ctx, loadedGmail, slogger)
-				if err != nil {
-					slogger.Warn("Gmail client init failed — POST /gmail/sendmail will return 503", "error", err)
-					break
-				}
-				gmailBase = loadedGmail
-				gmailSvc = svc
-			}
-
-			srv := New(cfg, smtpBase, msgraphBase, graphClient, ewsBase, gmailBase, gmailSvc, slogger)
 			if mcpStdio {
 				return srv.RunMCPStdio(ctx, os.Stdin, mcpStdout)
 			}
@@ -212,6 +145,15 @@ The same sendmail capabilities are also exposed over MCP (Model Context Protocol
 	cmd.Flags().Bool("mcp", true, "Mount the MCP (Streamable HTTP) endpoint at /mcp on the HTTP server (env: SERVE_MCP)")
 	cmd.Flags().Bool("mcp-stdio", false, "Run as an MCP server over stdio instead of the HTTP server; no API key required (env: SERVE_MCP_STDIO)")
 
+	queue.RegisterModeFlag(cmd, "SERVE_QUEUE")
+	queue.RegisterMaxAgeFlag(cmd)
+	cmd.Flags().Int("queue-max", 10000, "Refuse new messages with 503 while this many are waiting; 0 = unlimited (env: SERVE_QUEUE_MAX)")
+	queuecmd.RegisterDBFlag(cmd)
+	queuecmd.RegisterWorkerFlags(cmd)
+
+	queuecmd.BindEnvs(v)
+	_ = v.BindEnv("queue", "SERVE_QUEUE")
+	_ = v.BindEnv("queue-max", "SERVE_QUEUE_MAX")
 	_ = v.BindEnv("port", "SERVE_PORT")
 	_ = v.BindEnv("listen", "SERVE_LISTEN")
 	_ = v.BindEnv("api-key", "SERVE_API_KEY")
@@ -219,4 +161,50 @@ The same sendmail capabilities are also exposed over MCP (Model Context Protocol
 	_ = v.BindEnv("mcp-stdio", "SERVE_MCP_STDIO")
 
 	return cmd
+}
+
+// errQueueSettings marks invalid settings, which are never ignored.
+var errQueueSettings = errors.New("invalid queue settings")
+
+// startQueue switches srv to the persistent queue and starts the delivery
+// workers. The returned function stops them, letting sends in progress finish,
+// and closes the queue.
+func startQueue(ctx context.Context, v *viper.Viper, mode queue.Mode, srv *Server, set *backends.Set, stdio bool, slogger *slog.Logger) (stop func(), err error) {
+	limit := v.GetInt("queue-max")
+	maxAge := v.GetDuration("queue-max-age")
+	if limit < 0 || maxAge < 0 || v.GetDuration("queue-retention") < 0 || v.GetInt("queue-workers") < 1 {
+		return nil, fmt.Errorf("%w: --queue-max, --queue-max-age and --queue-retention must not be negative, --queue-workers must be at least 1", errQueueSettings)
+	}
+	store, err := queue.Open(ctx, v.GetString("queue-db"))
+	if err != nil {
+		return nil, err
+	}
+	var results logger.Logger
+	if !stdio { // no CSV logs in stdio mode, as for the MCP tools
+		results = queuecmd.OpenResultLog(slogger)
+	}
+	closeAll := func() {
+		if results != nil {
+			_ = results.Close()
+		}
+		_ = store.Close()
+	}
+	workers, err := queuecmd.NewWorkers(v, store, set, queuecmd.WorkerOptions{SkipUnusable: mode == queue.ModeAuto}, results, slogger)
+	if err != nil {
+		closeAll()
+		return nil, err
+	}
+	workerCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	srv.UseQueue(QueueOptions{Mode: mode, Store: store, Limit: limit, MaxAge: maxAge,
+		Serves: workers.Serves, Notify: workers.Notify, Context: workerCtx})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		workers.Run(workerCtx)
+	}()
+	return func() {
+		cancel()
+		<-done
+		closeAll()
+	}, nil
 }

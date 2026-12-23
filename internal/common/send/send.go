@@ -37,3 +37,40 @@ type Sender interface {
 	Send(ctx context.Context, m Message) (Result, error)
 	Close() error
 }
+
+// Disposition tells a queue what to do with a message whose Send failed.
+type Disposition int
+
+const (
+	// Temporary: the message may succeed later. It is not known whether the
+	// server accepted it, for example because the connection was lost.
+	Temporary Disposition = iota
+	// Permanent: the server refused the message; sending it again is pointless.
+	Permanent
+	// Deferred: the server refused this message for now, for example by
+	// greylisting. Others may go through.
+	Deferred
+	// Overloaded: the server refuses messages for now, whatever they are.
+	Overloaded
+	// Unreachable: no connection. The message was not transferred.
+	Unreachable
+	// Setup: no usable session because of the login, TLS or the configuration.
+	// The message was not transferred.
+	Setup
+	// Refused: the server refused the login or the access. Trying again soon is
+	// useless and can lock the account.
+	Refused
+)
+
+// ConcernsRoute reports whether the failure would hit any other message to the
+// same server and account as well.
+func (d Disposition) ConcernsRoute() bool {
+	return d == Overloaded || d == Unreachable || d == Setup || d == Refused
+}
+
+// WorthQueueing reports whether a message that failed to be sent directly
+// should be tried again later: it was certainly not accepted, and the cause
+// passes by itself.
+func (d Disposition) WorthQueueing() bool {
+	return d == Deferred || d == Overloaded || d == Unreachable
+}

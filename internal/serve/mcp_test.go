@@ -82,7 +82,7 @@ func TestSendSMTP_Classification(t *testing.T) {
 				srv = newTestServer(nil, nil)
 			}
 
-			se := srv.sendSMTP(context.Background(), tt.req, nil)
+			se := srv.sendSMTP(context.Background(), tt.req, nil, nil)
 			if se == nil {
 				t.Fatalf("expected a send error, got nil")
 			}
@@ -125,7 +125,7 @@ func TestSendMsgraph_Classification(t *testing.T) {
 				srv = newTestServer(nil, nil)
 			}
 
-			se := srv.sendMsgraph(context.Background(), tt.req, nil)
+			se := srv.sendMsgraph(context.Background(), tt.req, nil, nil)
 			if se == nil {
 				t.Fatalf("expected a send error, got nil")
 			}

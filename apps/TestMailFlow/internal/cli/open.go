@@ -51,6 +51,7 @@ func msgraphConfig(ep *config.Endpoint) *msgraph.Config {
 
 func ewsConfig(ep *config.Endpoint) *ews.Config {
 	cfg := ews.ConfigFromViper(ep.Viper())
+	cfg.MailboxIsHint = true // 'mailbox' is the address of the account's own mailbox
 	cfg.VerboseMode = false
 	return cfg
 }

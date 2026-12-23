@@ -317,8 +317,8 @@ func TestBuildSearchQuery(t *testing.T) {
 		want      string
 	}{
 		{"message id only", "<abc@example.com>", "", "rfc822msgid:abc@example.com"},
-		{"subject only", "", "hello world", "subject:(hello world)"},
-		{"both", "<abc@example.com>", "hi", "rfc822msgid:abc@example.com subject:(hi)"},
+		{"subject only", "", "hello world", `subject:"hello world"`},
+		{"both", "<abc@example.com>", "hi", `rfc822msgid:abc@example.com subject:"hi"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

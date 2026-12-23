@@ -33,7 +33,7 @@ gomailtest gmail testauth --credentials sa.json --mailbox user@example.com
 | `--authmethod` (default `auto`) | `…AUTHMETHOD` | SMTP, IMAP, POP3, JMAP, EWS |
 | `--realm`, `--kdc` | `SMTPREALM`, `SMTPKDC` | SMTP (GSSAPI) |
 | `--domain` | `EWSDOMAIN` | EWS (NTLM) |
-| `--mailbox` | `EWSMAILBOX` | EWS impersonation (optional) |
+| `--mailbox` | `EWSMAILBOX` | Mailbox to act as, by [impersonation](../protocols/ews.md#impersonation) (optional) |
 | `--tenantid`, `--clientid` | `MSGRAPHTENANTID`, `MSGRAPHCLIENTID` | msgraph (required) |
 | `--secret` / `--pfx` + `--pfxpass` / `--thumbprint` / `--bearertoken` | `MSGRAPHSECRET`, `MSGRAPHPFX`, `MSGRAPHPFXPASS`, `MSGRAPHTHUMBPRINT`, `MSGRAPHBEARERTOKEN` | msgraph (exactly one method) |
 | `--mailbox` | `MSGRAPHMAILBOX` | msgraph (optional here) |

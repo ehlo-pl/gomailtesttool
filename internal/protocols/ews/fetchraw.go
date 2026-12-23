@@ -101,8 +101,8 @@ type fetchSession struct {
 }
 
 // OpenFetchSession returns a quiet session for the mailbox of the configured
-// credentials (config.Mailbox is only the X-AnchorMailbox routing hint). The credentials
-// are verified (GetFolder on the Inbox) before returning.
+// credentials, or by impersonation for config.Mailbox (unless
+// config.MailboxIsHint is set). The credentials are verified (GetFolder on the Inbox) before returning.
 func OpenFetchSession(ctx context.Context, config *Config, log *slog.Logger) (fetch.Session, error) {
 	if err := PrepareConfig(config); err != nil {
 		return nil, err

@@ -17,9 +17,10 @@ const DefaultResponseTimeout = 30 * time.Second
 
 // POP3Response represents a POP3 server response.
 type POP3Response struct {
-	Success bool     // true for +OK, false for -ERR
-	Message string   // Response message after +OK/-ERR
-	Lines   []string // Additional lines for multiline responses
+	Success      bool     // true for +OK, false for -ERR and for a continuation
+	Continuation bool     // "+ ": the server waits for more SASL data
+	Message      string   // Response message after +OK/-ERR
+	Lines        []string // Additional lines for multiline responses
 }
 
 // IsSuccess returns true if the response indicates success.
@@ -89,8 +90,8 @@ func ReadMultilineResponse(reader *bufio.Reader) (*POP3Response, error) {
 	for {
 		line, err := reader.ReadString('\n')
 		if err != nil {
-			if err == io.EOF {
-				break
+			if errors.Is(err, io.EOF) {
+				err = io.ErrUnexpectedEOF // the end is a line with a dot
 			}
 			return nil, fmt.Errorf("failed to read multiline response: %w", err)
 		}
@@ -131,10 +132,10 @@ func parseResponseLine(line string) (*POP3Response, error) {
 		if len(line) > 4 {
 			resp.Message = strings.TrimPrefix(line[4:], " ")
 		}
-	} else if strings.HasPrefix(line, "+ ") {
+	} else if line == "+" || strings.HasPrefix(line, "+ ") {
 		// Continuation response (used in SASL AUTH)
-		resp.Success = true
-		resp.Message = strings.TrimPrefix(line, "+ ")
+		resp.Continuation = true
+		resp.Message = strings.TrimPrefix(line[1:], " ")
 	} else {
 		return nil, fmt.Errorf("invalid POP3 response: %s", line)
 	}

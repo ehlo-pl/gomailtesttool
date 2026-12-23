@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -151,10 +150,16 @@ func exportMessages(ctx context.Context, config *Config, csvLogger logger.Logger
 	}
 
 	successCount := 0
+	var failures []error
+	fail := func(subject, path string, err error) {
+		fmt.Printf("✗ %s: %v\n", subject, err)
+		writeRow("", subject, path, err.Error())
+		failures = append(failures, err)
+	}
 	for _, item := range items {
 		if config.Action == ActionDeleteMessages {
 			if err := deleteEWSMessage(ctx, ewsClient, item.ItemId.ID); err != nil {
-				writeRow("", item.Subject, "", err.Error())
+				fail(item.Subject, "", err)
 				continue
 			}
 			fmt.Printf("  Deleted: %s\n", item.Subject)
@@ -172,26 +177,25 @@ func exportMessages(ctx context.Context, config *Config, csvLogger logger.Logger
 
 		if getErr != nil {
 			logger.LogError(slogLogger, "GetItem failed", "item_id", item.ItemId.ID, "error", getErr)
-			writeRow("", item.Subject, "", getErr.Error())
+			fail(item.Subject, "", getErr)
 			continue
 		}
 
 		var getEnvelope getItemResponseEnvelope
 		if xmlErr := xml.Unmarshal(getRespBytes, &getEnvelope); xmlErr != nil {
-			writeRow("", item.Subject, "", xmlErr.Error())
+			fail(item.Subject, "", xmlErr)
 			continue
 		}
 
 		getMsg := getEnvelope.Body.Response.ResponseMessages.Message
 		if getMsg.ResponseClass != "Success" {
-			errMsg := fmt.Sprintf("EWS GetItem error: %s — %s", getMsg.ResponseCode, getMsg.MessageText)
-			writeRow("", item.Subject, "", errMsg)
+			fail(item.Subject, "", fmt.Errorf("EWS GetItem error: %s — %s", getMsg.ResponseCode, getMsg.MessageText))
 			continue
 		}
 
 		mimeData, decErr := base64.StdEncoding.DecodeString(getMsg.Items.Message.MimeContent)
 		if decErr != nil {
-			writeRow("", item.Subject, "", "base64 decode error: "+decErr.Error())
+			fail(item.Subject, "", fmt.Errorf("base64 decode error: %w", decErr))
 			continue
 		}
 
@@ -203,16 +207,15 @@ func exportMessages(ctx context.Context, config *Config, csvLogger logger.Logger
 		if len(safeSubject) > 80 {
 			safeSubject = safeSubject[:80]
 		}
-		emlPath := filepath.Join(exportDir, safeSubject+"_"+sanitizeID(item.ItemId.ID)+".eml")
-
-		if writeErr := os.WriteFile(emlPath, mimeData, 0600); writeErr != nil {
-			writeRow("", subject, "", writeErr.Error())
+		emlPath, writeErr := export.WriteUnique(filepath.Join(exportDir, safeSubject+"_"+sanitizeID(item.ItemId.ID)+".eml"), mimeData)
+		if writeErr != nil {
+			fail(subject, "", writeErr)
 			continue
 		}
 
 		if config.Delete {
 			if err := deleteEWSMessage(ctx, ewsClient, item.ItemId.ID); err != nil {
-				writeRow("", subject, emlPath, err.Error())
+				fail(subject, emlPath, fmt.Errorf("exported, but not deleted: %w", err))
 				continue
 			}
 			fmt.Printf("  Deleted: %s\n", subject)
@@ -230,7 +233,7 @@ func exportMessages(ctx context.Context, config *Config, csvLogger logger.Logger
 	}
 	fmt.Printf("\n✓ %s %d/%d messages\n", strings.ToUpper(action[:1])+action[1:], successCount, len(items))
 	logger.LogInfo(slogLogger, config.Action+" completed", "total", len(items), "success", successCount)
-	return nil
+	return export.Incomplete(action, len(items), failures)
 }
 
 func deleteEWSMessage(ctx context.Context, client *EWSClient, itemID string) error {

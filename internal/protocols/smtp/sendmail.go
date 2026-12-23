@@ -14,13 +14,45 @@ import (
 	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	mimebuilder "github.com/ehlo-pl/gomailtesttool/internal/common/mime"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/security"
+	"github.com/ehlo-pl/gomailtesttool/internal/common/send"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/template"
 	tlsutil "github.com/ehlo-pl/gomailtesttool/internal/common/tls"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/validation"
 )
 
-// SendMail performs end-to-end email sending test.
+// sendMailColumns are the columns of the sendmail result log.
+var sendMailColumns = []string{
+	"Action", "Status", "Server", "Port", "Connect_Address", "From", "To", "Cc", "Bcc",
+	"Subject", "Body_Type", "Attachment_Count", "SMTP_Response_Code", "Message_ID",
+	"TLS_Version", "Cipher_Suite", "Cipher_Strength",
+	"Cert_Subject", "Cert_Issuer", "Cert_SANs",
+	"Cert_Valid_From", "Cert_Valid_To", "Cert_Verification_Status",
+	"Error",
+}
+
+// SendMail performs end-to-end email sending test. Errors carry a
+// send.Verdict.
 func SendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slogLogger *slog.Logger) error {
+	composed := false // from then on, an error is no longer about the session
+	err := sendMail(ctx, config, csvLogger, slogLogger, &composed)
+	if err == nil {
+		return nil
+	}
+	err = contextError(ctx, err)
+	if !composed {
+		return send.WithVerdict(err, ClassifySendError(&SetupError{err}))
+	}
+	verdict := ClassifySendError(err)
+	var lost *notSentError
+	if errors.As(err, &lost) && !errors.Is(err, context.Canceled) {
+		// Workers keep the verdict "temporary", so that a message that makes the
+		// server drop the connection does not stop the others.
+		verdict.Disposition = send.Unreachable
+	}
+	return send.WithVerdict(err, verdict)
+}
+
+func sendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slogLogger *slog.Logger, composed *bool) error {
 	if config.SMTPS {
 		if config.ConnectAddress != "" {
 			fmt.Printf("Sending test email via %s:%d (SMTPS) (connecting via %s)...\n\n", config.Host, config.Port, config.ConnectAddress)
@@ -36,14 +68,7 @@ func SendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 	}
 
 	// Write CSV header
-	if err := writeSMTPCSVHeader(csvLogger, []string{
-		"Action", "Status", "Server", "Port", "Connect_Address", "From", "To", "Cc", "Bcc",
-		"Subject", "Body_Type", "Attachment_Count", "SMTP_Response_Code", "Message_ID",
-		"TLS_Version", "Cipher_Suite", "Cipher_Strength",
-		"Cert_Subject", "Cert_Issuer", "Cert_SANs",
-		"Cert_Valid_From", "Cert_Valid_To", "Cert_Verification_Status",
-		"Error",
-	}); err != nil {
+	if err := writeSMTPCSVHeader(csvLogger, sendMailColumns); err != nil {
 		logger.LogError(slogLogger, "Failed to write CSV header", "error", err)
 	}
 
@@ -89,6 +114,8 @@ func SendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 		return err
 	}
 	defer func() { _ = client.Close() }()
+	stop := client.abortOnDone(ctx)
+	defer stop()
 
 	if config.SMTPS {
 		if config.ConnectAddress != "" {
@@ -251,41 +278,19 @@ func SendMail(ctx context.Context, config *Config, csvLogger logger.Logger, slog
 		fmt.Println("✓ Authentication successful")
 	}
 
-	// Build email message — unless an .eml --template already provided the
-	// complete rendered message for raw injection.
-	messageData := config.RawMessage
-	messageID := config.RawMessageID
-	if messageData == nil {
-		messageID, err = mimebuilder.ResolveMessageID(config.MessageID, config.MessageIDSuffix, generateMessageID(config.Host))
-		if err != nil {
-			return fmt.Errorf("invalid Message-ID: %w", err)
+	*composed = true
+	messageData, messageID, err := composeMessage(config, slogLogger)
+	if err != nil {
+		logger.LogError(slogLogger, "Failed to build email message", "error", err)
+		if logErr := writeSMTPCSVRow(csvLogger, []string{
+			config.Action, "FAILURE", config.Host, fmt.Sprintf("%d", config.Port),
+			config.ConnectAddress, config.From, strings.Join(config.To, ", "), strings.Join(config.Cc, ", "), strings.Join(config.Bcc, ", "), config.Subject, bodyType, attachmentCountStr, "", "",
+			"", "", "", "", "", "", "", "", "",
+			err.Error(),
+		}); logErr != nil {
+			logger.LogError(slogLogger, "Failed to write CSV row", "error", logErr)
 		}
-		messageData, err = buildMIMEMessageWithID(config, slogLogger, messageID)
-		if err != nil {
-			logger.LogError(slogLogger, "Failed to build email message", "error", err)
-			if logErr := writeSMTPCSVRow(csvLogger, []string{
-				config.Action, "FAILURE", config.Host, fmt.Sprintf("%d", config.Port),
-				config.ConnectAddress, config.From, strings.Join(config.To, ", "), strings.Join(config.Cc, ", "), strings.Join(config.Bcc, ", "), config.Subject, bodyType, attachmentCountStr, "", "",
-				"", "", "", "", "", "", "", "", "",
-				fmt.Sprintf("Failed to build message: %v", err),
-			}); logErr != nil {
-				logger.LogError(slogLogger, "Failed to write CSV row", "error", logErr)
-			}
-			return fmt.Errorf("failed to build email message: %w", err)
-		}
-	} else if config.MessageID != "" || config.MessageIDSuffix != "" {
-		defaultID := config.RawMessageID
-		if defaultID == "" {
-			defaultID = generateMessageID(config.Host)
-		}
-		messageID, err = mimebuilder.ResolveMessageID(config.MessageID, config.MessageIDSuffix, defaultID)
-		if err != nil {
-			return fmt.Errorf("invalid Message-ID: %w", err)
-		}
-		messageData, err = replaceRawMessageID(messageData, messageID)
-		if err != nil {
-			return fmt.Errorf("failed to set template Message-ID: %w", err)
-		}
+		return &messageError{err}
 	}
 
 	// Send email. The SMTP envelope (RCPT TO) includes To, Cc, and Bcc

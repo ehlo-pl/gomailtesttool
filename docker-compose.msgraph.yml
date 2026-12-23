@@ -29,3 +29,10 @@ services:
       MSGRAPHBEARERTOKEN: "${MSGRAPHBEARERTOKEN:-}"
       MSGRAPHMAILBOX: "${MSGRAPHMAILBOX:-}"
       MSGRAPHPROXY: "${MSGRAPHPROXY:-}"
+      SERVE_QUEUE: "${SERVE_QUEUE:-auto}"
+      GOMAILTEST_QUEUE_DB: "/var/lib/gomailtest/queue.db"
+    volumes:
+      - gomailtest-queue:/var/lib/gomailtest
+
+volumes:
+  gomailtest-queue:

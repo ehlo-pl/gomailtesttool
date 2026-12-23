@@ -1,0 +1,31 @@
+name: Feature request
+description: Suggest an improvement for gomailtest or one of its applications
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        AI tools may be used, but a person remains responsible for the request. Read the [Code of Conduct](https://github.com/ehlo-pl/gomailtesttool/blob/main/.github/CODE_OF_CONDUCT.md), and do not include credentials, production configuration, or real mail.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What do you want to test or do, and with which protocol or application?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior you would like, for example the command, flags, and output.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Describe any other solutions or workarounds you have considered.
+    validations:
+      required: false

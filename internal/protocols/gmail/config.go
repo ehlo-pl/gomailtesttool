@@ -5,8 +5,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ehlo-pl/gomailtesttool/internal/common/logger"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/oneline"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
+	"github.com/ehlo-pl/gomailtesttool/internal/queue"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
@@ -20,6 +22,12 @@ import (
 // environment variables, and runtime state. It mirrors the msgraph Config,
 // adapted to Google Workspace / Gmail authentication and actions.
 type Config struct {
+	Queue    queue.SendOptions // sendmail: when to store the message in the persistent queue
+	Prepared *queue.Message    // Runtime state: send this message, already built from the other fields
+	// Runtime state: a queue with a worker takes over after a temporary refusal,
+	// so do not wait and retry here.
+	QueueTakesOver bool
+
 	// Target
 	Mailbox string // Impersonated user (DWD Subject) / calendar owner
 	Action  string // Operation to perform
@@ -190,6 +198,9 @@ func BindEnvs(v *viper.Viper) {
 		"count":              "GMAILCOUNT",
 		"header":             "GMAILHEADER",
 		"save-to-sent":       "GMAILSAVETOSENT",
+		"queue":              "GMAILQUEUE",
+		"queue-db":           "GOMAILTEST_QUEUE_DB",
+		"queue-max-age":      "GOMAILTEST_QUEUE_MAX_AGE",
 	}
 	for key, env := range bindings {
 		_ = v.BindEnv(key, env)
@@ -274,6 +285,7 @@ func ConfigFromViper(v *viper.Viper) *Config {
 		Template:              v.GetString("template"),
 		TemplateVars:          v.GetStringSlice("template-vars"),
 		SaveToSent:            v.GetBool("save-to-sent"),
+		Queue:                 queue.SendOptionsFrom(v),
 		StartTime:             v.GetString("start"),
 		EndTime:               v.GetString("end"),
 		Duration:              duration,
@@ -322,15 +334,30 @@ func (c *Config) authMethodCount() int {
 
 // validateConfiguration validates all required configuration fields.
 func validateConfiguration(config *Config) error {
+	if err := logger.ValidateLogFormat(config.LogFormat); err != nil {
+		return err
+	}
+	if config.Action == ActionSendMail {
+		if err := config.Queue.Validate(); err != nil {
+			return err
+		}
+	}
 	if config.BodySource != "" {
 		if err := wikicontent.ValidateBodySource(config.BodySource); err != nil {
 			return err
 		}
 	}
 
-	// Exactly one authentication method.
+	// Exactly one authentication method. Storing a message in the queue needs none.
+	queueing := config.Action == ActionSendMail && config.Queue.Mode == queue.ModeAlways
+	if queueing && config.Mailbox == "" {
+		return errQueueMailbox
+	}
 	switch config.authMethodCount() {
 	case 0:
+		if queueing {
+			break
+		}
 		return fmt.Errorf("missing authentication: must provide one of --credentials, --bearertoken, or --oauth")
 	case 1:
 		// ok

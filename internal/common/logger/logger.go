@@ -64,10 +64,34 @@ func NewLogger(format LogFormat, toolName, action string) (Logger, error) {
 	if err != nil {
 		return nil, err
 	}
+	return withSummary(l), nil
+}
+
+// Discard returns a logger without a file. In --oneline mode it still collects
+// the rows for the summary line.
+func Discard() Logger { return withSummary(discardLogger{}) }
+
+func withSummary(l Logger) Logger {
 	if oneline.Enabled() {
-		return &summaryLogger{Logger: l}, nil
+		return &summaryLogger{Logger: l}
 	}
-	return l, nil
+	return l
+}
+
+type discardLogger struct{}
+
+func (discardLogger) WriteHeader([]string) error       { return nil }
+func (discardLogger) WriteRow([]string) error          { return nil }
+func (discardLogger) Close() error                     { return nil }
+func (discardLogger) ShouldWriteHeader() (bool, error) { return false, nil }
+
+// ValidateLogFormat checks the value of --logformat; empty means the default.
+func ValidateLogFormat(format string) error {
+	if format == "" {
+		return nil
+	}
+	_, err := ParseLogFormat(format)
+	return err
 }
 
 func newFileLogger(format LogFormat, toolName, action string) (Logger, error) {

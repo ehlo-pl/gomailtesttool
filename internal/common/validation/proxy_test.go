@@ -235,3 +235,11 @@ func BenchmarkValidateProxyURL(b *testing.B) {
 		}
 	}
 }
+
+func TestValidateProxyURL_ErrorHidesPassword(t *testing.T) {
+	for _, u := range []string{"http://user:p%zzsecret@proxy:8080", "http://user:secret/x@proxy:8080"} {
+		if err := ValidateProxyURL(u); err == nil || strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "p%zz") {
+			t.Errorf("%s: %v", u, err)
+		}
+	}
+}

@@ -345,9 +345,11 @@ func runCollect(ctx context.Context, e *env, co *collectOpts, out io.Writer) (*c
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}
-		path := filepath.Join(dir, emlName(m.Key))
-		if err := export.WriteFile(path, m.Raw); err != nil {
-			return fmt.Errorf("write %s: %w", path, err)
+		// Keys are only unique within one mailbox folder, so another source may
+		// already have a file of this name.
+		path, err := export.WriteUnique(filepath.Join(dir, emlName(m.Key)), m.Raw)
+		if err != nil {
+			return fmt.Errorf("write %s: %w", filepath.Join(dir, emlName(m.Key)), err)
 		}
 		sum := sha256.Sum256(m.Raw)
 		if err := e.store.RecordFetched(ctx, src.ID, store.FetchedMessage{
@@ -396,13 +398,37 @@ func runCollect(ctx context.Context, e *env, co *collectOpts, out io.Writer) (*c
 	if closeErr != nil && stats.Deleted > 0 {
 		e.log.Warn("closing session failed; deletions may not be committed", "error", closeErr)
 	}
-	if err := e.store.SetLastCollect(ctx, src.ID, startedAt); err != nil {
-		return stats, err
+	if next := nextCollect(co, src.LastCollectAt, crit.Since, startedAt, stats.Downloaded); !next.IsZero() {
+		if err := e.store.SetLastCollect(ctx, src.ID, next); err != nil {
+			return stats, err
+		}
 	}
 	if err := printCollectStats(out, stats, co); err != nil {
 		return stats, err
 	}
 	return stats, nil
+}
+
+// nextCollect returns the time to record as the last collection, from which the
+// window of the next run is derived, or zero to keep the recorded one. Messages
+// that this run did not look at must stay inside that window; those already
+// downloaded are skipped by their key.
+func nextCollect(co *collectOpts, last, since, startedAt time.Time, downloaded int) time.Time {
+	switch {
+	case co.crit.Max > 0 && downloaded >= co.crit.Max: // --max: there may be more
+		if last.IsZero() {
+			return since.Add(co.overlap) // the next run starts at since again
+		}
+		return time.Time{}
+	case !last.IsZero() && since.After(last): // --since leaves a gap
+		return time.Time{}
+	case !co.crit.Before.IsZero() && co.crit.Before.Before(startedAt): // --until
+		if co.crit.Before.Before(last) {
+			return time.Time{}
+		}
+		return co.crit.Before
+	}
+	return startedAt
 }
 
 func printCollectStats(w io.Writer, st *collectStats, co *collectOpts) error {

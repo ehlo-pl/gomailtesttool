@@ -51,7 +51,7 @@ Protocol packages inside `internal/protocols`: EWS (19 files), Microsoft Graph (
 ### Cost Drivers
 
 1. **Build time** — heavy dependency tree (Azure, Google, and Microsoft Graph SDKs) makes cold builds slow.
-2. **Binary size** — expect a large statically-linked binary (~50–100 MB) due to the included SDK giants.
+2. **Binary size** — expect a large statically-linked binary (~55 MB stripped, ~80 MB unstripped) due to the included SDK giants; see [BUILD.md](BUILD.md#binary-size-optimization).
 3. **Maintenance cost** — wide dependency graph; keeping Azure, Graph, Google, and Kerberos libraries current requires ongoing attention.
 4. **Test coverage** — ~33% of Go lines are tests (12,900 / 39,650), which is reasonable but leaves room for improvement.
 5. **No infrastructure costs** — the project is a CLI/tool with no managed cloud services, databases, or hosted infrastructure.

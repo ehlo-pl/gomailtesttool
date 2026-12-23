@@ -123,7 +123,7 @@ func TestResultLogs(t *testing.T) {
 			_ = SaveDraft(ctx, c, mailbox, []string{other}, nil, nil, "s", "b", "", nil, config, l)
 		},
 		ActionSendInvite: func(c *msgraphsdk.GraphServiceClient, l logger.Logger) {
-			createInvite(ctx, c, mailbox, "s", "", "", config, l)
+			_ = createInvite(ctx, c, mailbox, "s", "", "", config, l)
 		},
 		ActionRespondMeeting: func(c *msgraphsdk.GraphServiceClient, l logger.Logger) {
 			_ = respondMeeting(ctx, c, mailbox, "event-1", "accept", "", true, config, l)

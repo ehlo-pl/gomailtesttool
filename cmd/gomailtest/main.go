@@ -9,6 +9,7 @@ import (
 	"github.com/ehlo-pl/gomailtesttool/internal/common/errclass"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/oneline"
 	"github.com/ehlo-pl/gomailtesttool/internal/common/quiet"
+	"github.com/ehlo-pl/gomailtesttool/internal/queue"
 	"github.com/spf13/cobra"
 )
 
@@ -18,8 +19,11 @@ func main() {
 	// An invalid flag ends the command before the mode is switched on.
 	if oneline.Enabled() || err != nil && onelineRequested(cmd, os.Args[1:]) {
 		oneline.Print(quiet.Terminal(), commandName(cmd), err)
-	} else if err != nil && !quiet.Enabled() {
+	} else if err != nil && !quiet.Enabled() && !queue.IsQueued(err) { // a queued message was already reported
 		reportError(quiet.ErrorOutput(), cmd, err)
+	}
+	if queue.IsQueued(err) {
+		os.Exit(queue.ExitQueued)
 	}
 	if err != nil {
 		os.Exit(1)
