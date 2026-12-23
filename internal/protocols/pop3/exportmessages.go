@@ -2,6 +2,7 @@ package pop3
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/mail"
@@ -189,14 +190,13 @@ func exportMessages(ctx context.Context, config *Config, csvLogger logger.Logger
 		return nil
 	}
 
-	if err := client.Quit(); err != nil {
-		quit = true
-		return fmt.Errorf("failed to commit POP3 deletions: %w", err)
-	}
-	quit = true
 	action := "exported"
 	if config.Action == ActionDeleteMessages {
 		action = "deleted"
+	}
+	quit = true
+	if err := client.Quit(); err != nil {
+		return errors.Join(export.Incomplete(action, matched, failures), fmt.Errorf("failed to commit POP3 deletions: %w", err))
 	}
 	fmt.Printf("Successfully %s %d message(s).\n", action, successCount)
 	return export.Incomplete(action, matched, failures)
