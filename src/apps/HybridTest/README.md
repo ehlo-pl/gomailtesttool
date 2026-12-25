@@ -131,7 +131,7 @@ Global settings can also go in a `hybridtest:` section of the config file.
 
 ## Config reference
 
-See [`docs/config-examples/hybridtest.yaml`](../../docs/config-examples/hybridtest.yaml)
+See [`docs/config-examples/hybridtest.yaml`](../../../docs/config-examples/hybridtest.yaml)
 for a commented example.
 
 | Key | Default | Meaning |
@@ -167,7 +167,7 @@ for a commented example.
 ## Code layout
 
 ```
-apps/HybridTest/
+src/apps/HybridTest/
   cmd/hybridtest/         main
   internal/cli/           cobra commands: run, list, validate
   internal/config/        YAML plan: endpoints, mailboxes, expect, mailflow, freebusy

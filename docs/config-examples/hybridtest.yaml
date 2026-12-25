@@ -1,5 +1,5 @@
 # hybridtest.yaml — hybridtest validate|list|run --config hybridtest.yaml
-# See apps/HybridTest/README.md.
+# See src/apps/HybridTest/README.md.
 #
 # Passwords and secrets: always ${ENV_NAME}; never put them in this file.
 

@@ -27,7 +27,7 @@ Real, engaged recipients still matter.
 ```bash
 make build-warmup                 # bin/warmingup(.exe)
 ./build-all.ps1 -Warmup           # Windows / PowerShell
-GOOS=linux GOARCH=amd64 go build -o bin/warmingup ./apps/warmingup/cmd/warmingup
+GOOS=linux GOARCH=amd64 go -C src build -o ../bin/warmingup ./apps/warmingup/cmd/warmingup
 ```
 
 ## Quick start
@@ -165,12 +165,12 @@ config file), `--loglevel` (`WARMUPLOGLEVEL`), `--domain`.
 sudo useradd --system --home /var/lib/warmingup --shell /usr/sbin/nologin warmingup
 sudo install -m 0755 bin/warmingup /usr/local/bin/
 sudo install -d -m 0750 -g warmingup /etc/warmingup /etc/warmingup/domains.d
-sudo install -m 0640 -g warmingup apps/warmingup/deploy/warmingup.yaml /etc/warmingup/
-sudo install -m 0640 -g warmingup apps/warmingup/deploy/domains.d/example.com.yaml /etc/warmingup/domains.d/
+sudo install -m 0640 -g warmingup src/apps/warmingup/deploy/warmingup.yaml /etc/warmingup/
+sudo install -m 0640 -g warmingup src/apps/warmingup/deploy/domains.d/example.com.yaml /etc/warmingup/domains.d/
 sudo install -m 0600 /dev/null /etc/warmingup/warmingup.env     # NAME=value secrets
 # The data directory must exist before 'auth' or 'once' run ahead of the first service start.
 sudo install -d -m 0700 -o warmingup -g warmingup /var/lib/warmingup
-sudo install -m 0644 apps/warmingup/deploy/warmingup.service /etc/systemd/system/
+sudo install -m 0644 src/apps/warmingup/deploy/warmingup.service /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl enable --now warmingup
 journalctl -u warmingup -f
 ```
@@ -195,8 +195,8 @@ New-Item -ItemType Directory -Force $app, "$conf\domains.d" | Out-Null
 # Before any secret is written: only SYSTEM and Administrators (by default all users can read).
 icacls $conf /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F"
 Copy-Item bin\warmingup.exe $app
-Copy-Item apps\warmingup\deploy\warmingup.yaml $conf
-Copy-Item apps\warmingup\deploy\domains.d\example.com.yaml "$conf\domains.d"
+Copy-Item src\apps\warmingup\deploy\warmingup.yaml $conf
+Copy-Item src\apps\warmingup\deploy\domains.d\example.com.yaml "$conf\domains.d"
 notepad "$conf\warmingup.env"              # NAME=value, one per line
 notepad "$conf\warmingup.yaml"             # enable "envfile: warmingup.env", set your servers
 notepad "$conf\domains.d\example.com.yaml"

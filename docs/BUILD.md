@@ -16,14 +16,16 @@ This creates `bin/gomailtest.exe`.
 
 ## Primary Binary
 
-The main binary is `gomailtest`. All protocol commands live under it:
+The main binary is `gomailtest`. All protocol commands live under it.
+
+The Go module is in `src/`, so `go` commands run from the repository root need `-C src`. Paths after it, such as `../bin`, are relative to `src/`.
 
 ```powershell
 # Standard build
-go build -o bin/gomailtest.exe ./cmd/gomailtest
+go -C src build -o ../bin/gomailtest.exe ./cmd/gomailtest
 
 # Optimized build (recommended for production)
-go build -ldflags="-s -w" -o bin/gomailtest.exe ./cmd/gomailtest
+go -C src build -ldflags="-s -w" -o ../bin/gomailtest.exe ./cmd/gomailtest
 ```
 
 ## Cross-Platform Builds
@@ -32,7 +34,7 @@ go build -ldflags="-s -w" -o bin/gomailtest.exe ./cmd/gomailtest
 
 ```powershell
 $env:GOOS="linux"; $env:GOARCH="amd64"
-go build -ldflags="-s -w" -o bin/gomailtest ./cmd/gomailtest
+go -C src build -ldflags="-s -w" -o ../bin/gomailtest ./cmd/gomailtest
 Remove-Item Env:\GOOS; Remove-Item Env:\GOARCH
 ```
 
@@ -43,12 +45,12 @@ Remove-Item Env:\GOOS; Remove-Item Env:\GOARCH
 ```powershell
 # Intel
 $env:GOOS="darwin"; $env:GOARCH="amd64"
-go build -ldflags="-s -w" -o bin/gomailtest ./cmd/gomailtest
+go -C src build -ldflags="-s -w" -o ../bin/gomailtest ./cmd/gomailtest
 Remove-Item Env:\GOOS; Remove-Item Env:\GOARCH
 
 # Apple Silicon
 $env:GOOS="darwin"; $env:GOARCH="arm64"
-go build -ldflags="-s -w" -o bin/gomailtest ./cmd/gomailtest
+go -C src build -ldflags="-s -w" -o ../bin/gomailtest ./cmd/gomailtest
 Remove-Item Env:\GOOS; Remove-Item Env:\GOARCH
 ```
 
@@ -57,23 +59,24 @@ Remove-Item Env:\GOOS; Remove-Item Env:\GOARCH
 ```
 gomailtesttool/
 ├── bin/                          # Build output directory
-├── cmd/
-│   └── gomailtest/               # Unified CLI entry point
-├── internal/
-│   ├── common/                   # Shared packages (bootstrap, logger, version, validation)
-│   ├── protocols/                # Protocol implementations (Cobra commands + logic)
-│   │   ├── imap/
-│   │   ├── jmap/
-│   │   ├── msgraph/
-│   │   ├── pop3/
-│   │   └── smtp/
-│   ├── imap/protocol/            # IMAP wire protocol
-│   ├── jmap/protocol/            # JMAP types and session parsing
-│   ├── pop3/protocol/            # POP3 wire protocol
-│   └── smtp/                     # SMTP protocol, TLS, Exchange detection
+├── src/                          # Go module root
+│   ├── cmd/
+│   │   └── gomailtest/           # Unified CLI entry point
+│   ├── internal/
+│   │   ├── common/               # Shared packages (bootstrap, logger, version, validation)
+│   │   ├── protocols/            # Protocol implementations (Cobra commands + logic)
+│   │   │   ├── imap/
+│   │   │   ├── jmap/
+│   │   │   ├── msgraph/
+│   │   │   ├── pop3/
+│   │   │   └── smtp/
+│   │   ├── imap/protocol/        # IMAP wire protocol
+│   │   ├── jmap/protocol/        # JMAP types and session parsing
+│   │   ├── pop3/protocol/        # POP3 wire protocol
+│   │   └── smtp/                 # SMTP protocol, TLS, Exchange detection
+│   └── go.mod
 ├── docs/protocols/               # Per-protocol documentation
-├── build-all.ps1                 # Build script for all binaries
-└── go.mod
+└── build-all.ps1                 # Build script for all binaries
 ```
 
 ## Verification
@@ -90,9 +93,9 @@ gomailtesttool/
 
 ```powershell
 # Run directly
-go run ./cmd/gomailtest smtp testconnect --host smtp.example.com --port 25
+go -C src run ./cmd/gomailtest smtp testconnect --host smtp.example.com --port 25
 
-go run ./cmd/gomailtest msgraph getinbox \
+go -C src run ./cmd/gomailtest msgraph getinbox \
     --tenantid "..." --clientid "..." --secret "..." --mailbox "user@example.com"
 ```
 
@@ -100,20 +103,21 @@ go run ./cmd/gomailtest msgraph getinbox \
 
 ```powershell
 # Run all tests
-go test ./...
+go -C src test ./...
 
 # Run tests with coverage
-go test -cover ./...
+go -C src test -cover ./...
 
 # Run tests for a specific protocol
-go test ./internal/protocols/smtp/
-go test ./internal/smtp/protocol/
+go -C src test ./internal/protocols/smtp/
+go -C src test ./internal/smtp/protocol/
 ```
 
 ## Code Linting
 
 ```powershell
 go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
+cd src
 golangci-lint run
 ```
 
@@ -165,8 +169,8 @@ make build-standard-only
 
 ```bash
 # SMTP + JMAP + EWS
-go build -tags "custom smtp jmap ews" -ldflags="-s -w" -trimpath \
-    -o bin/gomailtest-smtp-jmap-ews ./cmd/gomailtest
+go -C src build -tags "custom smtp jmap ews" -ldflags="-s -w" -trimpath \
+    -o ../bin/gomailtest-smtp-jmap-ews ./cmd/gomailtest
 ```
 
 ### Binary naming convention
@@ -202,7 +206,7 @@ Sizes of the release variants, version 4.3.19, Windows amd64, `-trimpath -ldflag
 
 Leaving out `msgraph` saves the most, about 25 MB. The [message queue](queue.md) added about 5 MB in 4.3.19 (the full build was 50.4 MB before), mostly for the SQLite driver, which is part of every variant.
 
-> **Check the size after changing Microsoft Graph code.** A type that holds a `*msgraphsdk.GraphServiceClient` and is used through an interface can make the linker keep every method of the Graph SDK. That once made the full build 137 MB. Hold `abstractions.RequestAdapter` instead, as `queueSender` in `internal/protocols/msgraph/queue.go` does.
+> **Check the size after changing Microsoft Graph code.** A type that holds a `*msgraphsdk.GraphServiceClient` and is used through an interface can make the linker keep every method of the Graph SDK. That once made the full build 137 MB. Hold `abstractions.RequestAdapter` instead, as `queueSender` in `src/internal/protocols/msgraph/queue.go` does.
 
 For an earlier detailed analysis, see [BINARY_OPTIMIZATION_REPORT.md](cr-results/BINARY_OPTIMIZATION_REPORT.md).
 
@@ -223,7 +227,7 @@ All dependencies are necessary for functionality. Further reduction would requir
 - Ensure Go is installed and in your PATH (`go version` to verify)
 
 **"package X is not in GOROOT"**
-- Run `go mod download` from project root
+- Run `go -C src mod download` from project root
 - Ensure Go 1.27 or later
 
 **"Access Denied" on Windows**
@@ -233,7 +237,7 @@ All dependencies are necessary for functionality. Further reduction would requir
 **Module cache issues:**
 ```powershell
 go clean -modcache
-go mod download
+go -C src mod download
 ```
 
 ## Additional Resources

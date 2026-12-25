@@ -2,45 +2,45 @@
 
 ## Overview
 
-Unit tests for **gomailtesttool** are distributed across packages that follow the module structure. All tests run from the project root without needing to `cd` into subdirectories.
+Unit tests for **gomailtesttool** are distributed across packages that follow the module structure. The Go module is in `src/`: run the tests from the project root with `go -C src`. Package paths below are relative to `src/`.
 
 ## Running Tests
 
 ### Run All Unit Tests
 
 ```bash
-go test ./...
+go -C src test ./...
 
 # With verbose output
-go test -v ./...
+go -C src test -v ./...
 
 # With coverage
-go test -cover ./...
+go -C src test -cover ./...
 
 # With coverage report
-go test -coverprofile=coverage.out ./...
-go tool cover -html=coverage.out   # Open in browser
-go tool cover -func=coverage.out   # Text summary
+go -C src test -coverprofile=../coverage.out ./...
+go -C src tool cover -html=../coverage.out # Open in browser
+go -C src tool cover -func=../coverage.out   # Text summary
 ```
 
 ### Run Specific Package
 
 ```bash
-go test ./internal/protocols/smtp/
-go test ./internal/protocols/imap/
-go test ./internal/protocols/pop3/
-go test ./internal/protocols/jmap/
-go test ./internal/protocols/ews/
-go test ./internal/protocols/msgraph/
-go test ./internal/smtp/protocol/
-go test ./internal/jmap/protocol/
+go -C src test ./internal/protocols/smtp/
+go -C src test ./internal/protocols/imap/
+go -C src test ./internal/protocols/pop3/
+go -C src test ./internal/protocols/jmap/
+go -C src test ./internal/protocols/ews/
+go -C src test ./internal/protocols/msgraph/
+go -C src test ./internal/smtp/protocol/
+go -C src test ./internal/jmap/protocol/
 ```
 
 ### Run Specific Test
 
 ```bash
-go test -v -run TestValidateConfiguration ./internal/protocols/smtp/
-go test -v -run TestMaskSecret ./internal/protocols/msgraph/
+go -C src test -v -run TestValidateConfiguration ./internal/protocols/smtp/
+go -C src test -v -run TestMaskSecret ./internal/protocols/msgraph/
 ```
 
 ## Test Package Structure
@@ -129,9 +129,9 @@ Each protocol has tests for:
 
 Run:
 ```bash
-go test ./internal/protocols/ews/
-go test -v -run TestValidateConfiguration ./internal/protocols/ews/
-go test -v -run TestResolveAuthMethod ./internal/protocols/ews/
+go -C src test ./internal/protocols/ews/
+go -C src test -v -run TestValidateConfiguration ./internal/protocols/ews/
+go -C src test -v -run TestResolveAuthMethod ./internal/protocols/ews/
 ```
 
 ## Test Patterns
@@ -203,11 +203,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version-file: src/go.mod
+          cache-dependency-path: src/go.sum
           cache: true
-      - run: go test ./...
-      - run: go test -coverprofile=coverage.out ./...
-      - run: go tool cover -func=coverage.out
+      - run: go -C src test ./...
+      - run: go -C src test -coverprofile=../coverage.out ./...
+      - run: go -C src tool cover -func=../coverage.out
 ```
 
 ### Pre-commit Hook
@@ -217,7 +218,7 @@ Create `.git/hooks/pre-commit`:
 ```bash
 #!/bin/bash
 echo "Running unit tests..."
-go test ./...
+go -C src test ./...
 if [ $? -ne 0 ]; then
     echo "Unit tests failed. Commit aborted."
     exit 1

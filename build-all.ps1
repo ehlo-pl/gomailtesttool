@@ -8,16 +8,16 @@
 # Valid protocol tags: smtp, imap, pop3, jmap, ews, gmail, msgraph
 # The output binary will be named gomailtest-<protocol1>-<protocol2>...exe
 #
-# Pass -Dmarc to also build the DMARC analyzer (apps/DMARCanalyzer) as
+# Pass -Dmarc to also build the DMARC analyzer (src/apps/DMARCanalyzer) as
 # bin\dmarcanalyzer.exe.
 #
-# Pass -MailFlow to also build the mail flow probe service (apps/TestMailFlow)
+# Pass -MailFlow to also build the mail flow probe service (src/apps/TestMailFlow)
 # as bin\testmailflow.exe.
 #
-# Pass -Warmup to also build the domain warm-up service (apps/warmingup) as
+# Pass -Warmup to also build the domain warm-up service (src/apps/warmingup) as
 # bin\warmingup.exe.
 #
-# Pass -Hybrid to also build the Exchange hybrid test suite (apps/HybridTest)
+# Pass -Hybrid to also build the Exchange hybrid test suite (src/apps/HybridTest)
 # as bin\hybridtest.exe.
 
 param(
@@ -48,7 +48,9 @@ Write-ColorOutput "════════════════════�
 $binDir = Join-Path $PSScriptRoot "bin"
 New-Item -ItemType Directory -Path $binDir -Force | Out-Null
 
-$versionFile = Join-Path $PSScriptRoot "internal/common/version/version.go"
+# Go module root
+$srcDir = Join-Path $PSScriptRoot "src"
+$versionFile = Join-Path $PSScriptRoot "src/internal/common/version/version.go"
 
 # Validate version: on a release branch (b<major>.<minor>.<patch>) raise
 # version.go to the branch version. It is never lowered.
@@ -105,7 +107,7 @@ if ($buildTags -ne "") {
 }
 $buildArgs += "./cmd/gomailtest"
 
-& go build @buildArgs
+& go -C $srcDir build @buildArgs
 
 if ($LASTEXITCODE -ne 0) {
     Write-ColorOutput "  ✗ Build failed" "Red"
@@ -122,7 +124,7 @@ if ($Dmarc) {
     if ($Verbose) {
         $dmarcArgs = @("-v") + $dmarcArgs
     }
-    & go build @dmarcArgs
+    & go -C $srcDir build @dmarcArgs
     if ($LASTEXITCODE -ne 0) {
         Write-ColorOutput "  ✗ dmarcanalyzer build failed" "Red"
         exit 1
@@ -137,7 +139,7 @@ if ($MailFlow) {
     if ($Verbose) {
         $tmfArgs = @("-v") + $tmfArgs
     }
-    & go build @tmfArgs
+    & go -C $srcDir build @tmfArgs
     if ($LASTEXITCODE -ne 0) {
         Write-ColorOutput "  ✗ testmailflow build failed" "Red"
         exit 1
@@ -152,7 +154,7 @@ if ($Warmup) {
     if ($Verbose) {
         $warmArgs = @("-v") + $warmArgs
     }
-    & go build @warmArgs
+    & go -C $srcDir build @warmArgs
     if ($LASTEXITCODE -ne 0) {
         Write-ColorOutput "  ✗ warmingup build failed" "Red"
         exit 1
@@ -167,7 +169,7 @@ if ($Hybrid) {
     if ($Verbose) {
         $hybArgs = @("-v") + $hybArgs
     }
-    & go build @hybArgs
+    & go -C $srcDir build @hybArgs
     if ($LASTEXITCODE -ne 0) {
         Write-ColorOutput "  ✗ hybridtest build failed" "Red"
         exit 1

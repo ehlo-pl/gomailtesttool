@@ -19,14 +19,14 @@ and an optional **HTTP endpoint** (`/healthz`, `/metrics`).
 > recipient used to collect results may differ.*
 
 It reuses gomailtesttool's protocol code: the fetch sessions also used by `dmarcanalyzer`
-(`internal/common/fetch`) and a new quiet send layer (`internal/common/send`).
+(`src/internal/common/fetch`) and a new quiet send layer (`src/internal/common/send`).
 
 ## Build
 
 ```bash
 make build-tmf                   # bin/testmailflow(.exe)
 ./build-all.ps1 -MailFlow        # Windows / PowerShell
-go build -o bin/testmailflow ./apps/TestMailFlow/cmd/testmailflow
+go -C src build -o ../bin/testmailflow ./apps/TestMailFlow/cmd/testmailflow
 ```
 
 Pure Go, no CGO. Release ZIPs include the binary.
@@ -257,7 +257,7 @@ Timestamps are Unix seconds (UTC).
 ## Code layout
 
 ```
-apps/TestMailFlow/
+src/apps/TestMailFlow/
   cmd/testmailflow/       main
   internal/cli/           cobra commands, endpoint → protocol config mapping
   internal/config/        global config (TMF* env vars), YAML endpoints and flows, validation
@@ -267,8 +267,8 @@ apps/TestMailFlow/
   internal/httpd/         /healthz, /metrics
   internal/eventlog/      Windows Event Log sink (no-op elsewhere)
   internal/svc/           Windows service host and SCM management
-internal/common/send/     protocol-neutral send.Sender API
-internal/common/probe/    probe build and recognition, Exchange attribution headers
-internal/protocols/{smtp,msgraph,ews}/sendraw.go   quiet senders
-internal/common/fetch/ + internal/protocols/*/fetchraw.go   mailbox reading (shared with dmarcanalyzer)
+src/internal/common/send/     protocol-neutral send.Sender API
+src/internal/common/probe/    probe build and recognition, Exchange attribution headers
+src/internal/protocols/{smtp,msgraph,ews}/sendraw.go   quiet senders
+src/internal/common/fetch/ + src/internal/protocols/*/fetchraw.go   mailbox reading (shared with dmarcanalyzer)
 ```

@@ -5,7 +5,9 @@
 **gomailtesttool** is a suite for testing email infrastructure. It consists of:
 
 - **`gomailtest`**, a unified CLI with 7 protocol subcommands, an HTTP/MCP server, a persistent message queue and developer tooling
-- **four applications** in `apps/`, built on the same protocol packages
+- **four applications** in `src/apps/`, built on the same protocol packages
+
+All Go code is in `src/`, which is the root of the Go module. Package paths in this document, such as `internal/queue`, are relative to it.
 
 Seven binaries are released per platform:
 
@@ -69,113 +71,115 @@ Tests are omitted; the main files of each package are listed.
 
 ```
 gomailtesttool/
-├── cmd/gomailtest/                   # CLI entry point
-│   ├── main.go                       # Execute(), error report, exit codes (1 = error, 75 = queued)
-│   ├── root.go                       # Root command, --config, --quiet/--oneline setup
-│   ├── oneline.go                    # --oneline handling at the top level
-│   └── protocols_<protocol>.go       # One per protocol; //go:build <protocol> || !custom
+├── src/                              # Go module root (go.mod, go.sum)
+│   ├── cmd/gomailtest/               # CLI entry point
+│   │   ├── main.go                   # Execute(), error report, exit codes (1 = error, 75 = queued)
+│   │   ├── root.go                   # Root command, --config, --quiet/--oneline setup
+│   │   ├── oneline.go                # --oneline handling at the top level
+│   │   └── protocols_<protocol>.go   # One per protocol; //go:build <protocol> || !custom
+│   │
+│   ├── apps/                         # Applications, each with cmd/ and internal/
+│   │   ├── DMARCanalyzer/            # cli, config, dmarc, extract, pipeline, report, store
+│   │   ├── TestMailFlow/             # cli, config, engine, eventlog, httpd, report, store
+│   │   ├── warmingup/                # cli, config, content, engine, inspect, msoauth, schedule,
+│   │   │                             # store, winacl; deploy/
+│   │   └── HybridTest/               # backend, cli, config, report, suite
+│   │
+│   ├── internal/
+│   │   ├── common/                   # Shared packages, see "Shared Internal Packages"
+│   │   │
+│   │   ├── queue/                    # Persistent queue in SQLite
+│   │   │   ├── schema.sql, schema_v2.sql # Schema and its migration
+│   │   │   ├── store.go              # Enqueue, Claim, MarkSent, Retry, Fail, Expire, Purge
+│   │   │   ├── route.go              # Paused routes, worker activity
+│   │   │   ├── worker.go             # Worker pool for one route
+│   │   │   ├── mode.go               # --queue=auto|always|off and the shared flags
+│   │   │   └── cli.go                # sendmail side: Submit, SendOrQueue, exit code 75
+│   │   │
+│   │   ├── queuecmd/                 # 'gomailtest queue' and the worker setup shared with serve
+│   │   │   ├── cmd.go
+│   │   │   └── worker.go
+│   │   │
+│   │   ├── backends/
+│   │   │   └── backends.go           # Loads SMTP, Graph, EWS, Gmail and JMAP settings
+│   │   │
+│   │   ├── serve/                    # HTTP + MCP server
+│   │   │   ├── cmd.go                # Flags, startup, queue workers
+│   │   │   ├── config.go             # Config (Port, Listen, APIKey, EnableMCP)
+│   │   │   ├── server.go             # Routes, API key middleware, /health, summary
+│   │   │   ├── send.go               # Validation and direct sending, per backend
+│   │   │   ├── queue.go              # Send or queue, idempotency keys, /queue
+│   │   │   ├── {smtp,msgraph,ews,gmail}_handler.go   # POST /<backend>/sendmail
+│   │   │   ├── ui.go                 # Settings for the web interface
+│   │   │   └── mcp.go                # MCP tools, stdio transport
+│   │   │
+│   │   ├── webui/                    # Web interface of serve
+│   │   │   ├── webui.go              # Static pages and routes
+│   │   │   ├── catalogue.go          # Offered actions and options, from the command tree
+│   │   │   ├── run.go                # Runs an action as a child process, streams its output
+│   │   │   └── static/               # HTML, CSS and JavaScript, embedded in the binary
+│   │   │
+│   │   ├── protocols/                # Protocol implementations
+│   │   │   │                         # All: cmd.go, config.go, testconnect.go
+│   │   │   │                         # Sending: defaultbody.go; queue.go (smtp: enqueue.go)
+│   │   │   ├── smtp/
+│   │   │   │   ├── smtp_client.go    # Client, authentication mechanisms
+│   │   │   │   ├── sendmail.go       # sendmail action, message building, --use-mx
+│   │   │   │   ├── sendraw.go        # send.Sender, one connection per message
+│   │   │   │   ├── session.go        # send.Sender that reuses its connection (queue workers)
+│   │   │   │   ├── enqueue.go        # Builds queued messages
+│   │   │   │   ├── teststarttls.go, testauth.go
+│   │   │   │   └── tls_display.go
+│   │   │   ├── imap/
+│   │   │   │   ├── imap_client.go, xoauth2.go
+│   │   │   │   ├── teststarttls.go, testauth.go, listfolders.go, listmail.go
+│   │   │   │   ├── exportmessages.go # exportmessages and deletemessages
+│   │   │   │   └── fetchraw.go, mailbox.go
+│   │   │   ├── pop3/
+│   │   │   │   ├── pop3_client.go
+│   │   │   │   ├── teststarttls.go, testauth.go, listmail.go
+│   │   │   │   ├── exportmessages.go # exportmessages and deletemessages
+│   │   │   │   └── fetchraw.go
+│   │   │   ├── jmap/
+│   │   │   │   ├── jmap_client.go
+│   │   │   │   ├── testauth.go, listfolders.go, listmail.go, sendmail.go
+│   │   │   │   ├── exportmessages.go # exportmessages and deletemessages
+│   │   │   │   └── mailbox.go
+│   │   │   ├── ews/
+│   │   │   │   ├── ews_client.go     # HTTP/SOAP client: NTLM, Basic, Bearer
+│   │   │   │   ├── soap_bodies.go    # SOAP request bodies
+│   │   │   │   ├── testauth.go, autodiscover.go, getfolder.go, listfolders.go, listmail.go
+│   │   │   │   ├── sendmail.go       # sendmail and draft
+│   │   │   │   ├── sendinvite.go, respondmeeting.go, getevents.go
+│   │   │   │   ├── getschedule.go, findtimeslot.go, freebusy.go
+│   │   │   │   ├── exportmessages.go # exportmessages and deletemessages
+│   │   │   │   ├── fetchraw.go, sendraw.go, rawapi.go
+│   │   │   │   └── autodiscover_api.go, availability.go, calendar.go, meetings_api.go   # API for apps
+│   │   │   ├── msgraph/
+│   │   │   │   ├── auth.go           # Credentials, Graph client
+│   │   │   │   ├── handlers.go       # Most actions
+│   │   │   │   ├── handlers_respondmeeting.go, testauth.go
+│   │   │   │   ├── fetchraw.go, sendraw.go
+│   │   │   │   ├── calendarapi.go, calendarapi_meetings.go   # API for apps
+│   │   │   │   ├── cert_windows.go   # Windows certificate store
+│   │   │   │   └── cert_stub.go      # Other platforms
+│   │   │   └── gmail/
+│   │   │       ├── auth.go           # Service account, bearer token, OAuth loopback
+│   │   │       ├── handlers.go       # Most actions
+│   │   │       └── fetchraw.go
+│   │   │
+│   │   ├── smtp/exchange/            # Exchange server detection
+│   │   ├── smtp/protocol/            # Capabilities, commands, responses
+│   │   ├── imap/protocol/            # Capabilities
+│   │   ├── pop3/protocol/            # Capabilities, commands, responses
+│   │   ├── jmap/protocol/            # Methods, session, types
+│   │   │
+│   │   └── devtools/                 # Developer subcommands
+│   │       ├── env/                  # MSGRAPH* variables
+│   │       └── release/              # Release automation
+│   │
+│   └── tests/integration/            # MS Graph integration tests (tag: integration)
 │
-├── apps/                             # Applications, each with cmd/ and internal/
-│   ├── DMARCanalyzer/                # cli, config, dmarc, extract, pipeline, report, store
-│   ├── TestMailFlow/                 # cli, config, engine, eventlog, httpd, report, store
-│   ├── warmingup/                    # cli, config, content, engine, inspect, msoauth, schedule,
-│   │                                 # store, winacl; deploy/
-│   └── HybridTest/                   # backend, cli, config, report, suite
-│
-├── internal/
-│   ├── common/                       # Shared packages, see "Shared Internal Packages"
-│   │
-│   ├── queue/                        # Persistent queue in SQLite
-│   │   ├── schema.sql, schema_v2.sql # Schema and its migration
-│   │   ├── store.go                  # Enqueue, Claim, MarkSent, Retry, Fail, Expire, Purge
-│   │   ├── route.go                  # Paused routes, worker activity
-│   │   ├── worker.go                 # Worker pool for one route
-│   │   ├── mode.go                   # --queue=auto|always|off and the shared flags
-│   │   └── cli.go                    # sendmail side: Submit, SendOrQueue, exit code 75
-│   │
-│   ├── queuecmd/                     # 'gomailtest queue' and the worker setup shared with serve
-│   │   ├── cmd.go
-│   │   └── worker.go
-│   │
-│   ├── backends/
-│   │   └── backends.go               # Loads SMTP, Graph, EWS, Gmail and JMAP settings
-│   │
-│   ├── serve/                        # HTTP + MCP server
-│   │   ├── cmd.go                    # Flags, startup, queue workers
-│   │   ├── config.go                 # Config (Port, Listen, APIKey, EnableMCP)
-│   │   ├── server.go                 # Routes, API key middleware, /health, summary
-│   │   ├── send.go                   # Validation and direct sending, per backend
-│   │   ├── queue.go                  # Send or queue, idempotency keys, /queue
-│   │   ├── {smtp,msgraph,ews,gmail}_handler.go   # POST /<backend>/sendmail
-│   │   ├── ui.go                     # Settings for the web interface
-│   │   └── mcp.go                    # MCP tools, stdio transport
-│   │
-│   ├── webui/                        # Web interface of serve
-│   │   ├── webui.go                  # Static pages and routes
-│   │   ├── catalogue.go              # Offered actions and options, from the command tree
-│   │   ├── run.go                    # Runs an action as a child process, streams its output
-│   │   └── static/                   # HTML, CSS and JavaScript, embedded in the binary
-│   │
-│   ├── protocols/                    # Protocol implementations
-│   │   │                             # All: cmd.go, config.go, testconnect.go
-│   │   │                             # Sending: defaultbody.go; queue.go (smtp: enqueue.go)
-│   │   ├── smtp/
-│   │   │   ├── smtp_client.go        # Client, authentication mechanisms
-│   │   │   ├── sendmail.go           # sendmail action, message building, --use-mx
-│   │   │   ├── sendraw.go            # send.Sender, one connection per message
-│   │   │   ├── session.go            # send.Sender that reuses its connection (queue workers)
-│   │   │   ├── enqueue.go            # Builds queued messages
-│   │   │   ├── teststarttls.go, testauth.go
-│   │   │   └── tls_display.go
-│   │   ├── imap/
-│   │   │   ├── imap_client.go, xoauth2.go
-│   │   │   ├── teststarttls.go, testauth.go, listfolders.go, listmail.go
-│   │   │   ├── exportmessages.go     # exportmessages and deletemessages
-│   │   │   └── fetchraw.go, mailbox.go
-│   │   ├── pop3/
-│   │   │   ├── pop3_client.go
-│   │   │   ├── teststarttls.go, testauth.go, listmail.go
-│   │   │   ├── exportmessages.go     # exportmessages and deletemessages
-│   │   │   └── fetchraw.go
-│   │   ├── jmap/
-│   │   │   ├── jmap_client.go
-│   │   │   ├── testauth.go, listfolders.go, listmail.go, sendmail.go
-│   │   │   ├── exportmessages.go     # exportmessages and deletemessages
-│   │   │   └── mailbox.go
-│   │   ├── ews/
-│   │   │   ├── ews_client.go         # HTTP/SOAP client: NTLM, Basic, Bearer
-│   │   │   ├── soap_bodies.go        # SOAP request bodies
-│   │   │   ├── testauth.go, autodiscover.go, getfolder.go, listfolders.go, listmail.go
-│   │   │   ├── sendmail.go           # sendmail and draft
-│   │   │   ├── sendinvite.go, respondmeeting.go, getevents.go
-│   │   │   ├── getschedule.go, findtimeslot.go, freebusy.go
-│   │   │   ├── exportmessages.go     # exportmessages and deletemessages
-│   │   │   ├── fetchraw.go, sendraw.go, rawapi.go
-│   │   │   └── autodiscover_api.go, availability.go, calendar.go, meetings_api.go   # API for apps
-│   │   ├── msgraph/
-│   │   │   ├── auth.go               # Credentials, Graph client
-│   │   │   ├── handlers.go           # Most actions
-│   │   │   ├── handlers_respondmeeting.go, testauth.go
-│   │   │   ├── fetchraw.go, sendraw.go
-│   │   │   ├── calendarapi.go, calendarapi_meetings.go   # API for apps
-│   │   │   ├── cert_windows.go       # Windows certificate store
-│   │   │   └── cert_stub.go          # Other platforms
-│   │   └── gmail/
-│   │       ├── auth.go               # Service account, bearer token, OAuth loopback
-│   │       ├── handlers.go           # Most actions
-│   │       └── fetchraw.go
-│   │
-│   ├── smtp/exchange/                # Exchange server detection
-│   ├── smtp/protocol/                # Capabilities, commands, responses
-│   ├── imap/protocol/                # Capabilities
-│   ├── pop3/protocol/                # Capabilities, commands, responses
-│   ├── jmap/protocol/                # Methods, session, types
-│   │
-│   └── devtools/                     # Developer subcommands
-│       ├── env/                      # MSGRAPH* variables
-│       └── release/                  # Release automation
-│
-├── tests/integration/                # MS Graph integration tests (tag: integration)
 ├── scripts/check-integration-env.sh  # Checks MSGRAPH* before the integration tests
 ├── docs/                             # User and developer documentation
 │   ├── actions/                      # One guide per action
@@ -247,7 +251,7 @@ make build-smtp-only | build-msgraph-only | build-standard-only
 make build-dmarc | build-tmf | build-warmup | build-hybrid
                         → one application
 make build-all          → gomailtest and all four applications
-make test               → go test ./...
+make test               → go -C src test ./...
 make integration-test   → build, check environment, MS Graph integration tests
 ```
 
@@ -480,10 +484,10 @@ queue.go  deliver()        queue mode, paused routes, Idempotency-Key
 
 | App | Reads mail over | Sends over | Storage |
 |-----|-----------------|------------|---------|
-| [DMARCanalyzer](../apps/DMARCanalyzer/README.md) | Graph, EWS, Gmail, IMAP, POP3 | - | SQLite |
-| [TestMailFlow](../apps/TestMailFlow/README.md) | Graph, EWS, Gmail, IMAP, POP3 | SMTP, Graph, EWS | SQLite |
-| [warmingup](../apps/warmingup/README.md) | IMAP, POP3, JMAP | SMTP | SQLite |
-| [HybridTest](../apps/HybridTest/README.md) | EWS, Graph, Gmail, IMAP, POP3 | EWS, Graph, SMTP | - |
+| [DMARCanalyzer](../src/apps/DMARCanalyzer/README.md) | Graph, EWS, Gmail, IMAP, POP3 | - | SQLite |
+| [TestMailFlow](../src/apps/TestMailFlow/README.md) | Graph, EWS, Gmail, IMAP, POP3 | SMTP, Graph, EWS | SQLite |
+| [warmingup](../src/apps/warmingup/README.md) | IMAP, POP3, JMAP | SMTP | SQLite |
+| [HybridTest](../src/apps/HybridTest/README.md) | EWS, Graph, Gmail, IMAP, POP3 | EWS, Graph, SMTP | - |
 
 TestMailFlow and warmingup can run as Windows services (`internal/common/svc`). They keep their own databases and do not use the message queue.
 
@@ -535,8 +539,8 @@ The release itself is built by GitHub Actions when the tag is pushed.
 
 ## Tests
 
-- **Unit tests** are next to the code: `go test ./...`. Protocol tests run against fake servers in the test process. See [UNIT_TESTS.md](UNIT_TESTS.md).
-- **Integration tests** in `tests/integration/` send through Microsoft Graph and need the `MSGRAPH*` variables: `make integration-test`. See [INTEGRATION_TESTS.md](INTEGRATION_TESTS.md).
+- **Unit tests** are next to the code: `go -C src test ./...`. Protocol tests run against fake servers in the test process. See [UNIT_TESTS.md](UNIT_TESTS.md).
+- **Integration tests** in `src/tests/integration/` send through Microsoft Graph and need the `MSGRAPH*` variables: `make integration-test`. See [INTEGRATION_TESTS.md](INTEGRATION_TESTS.md).
 
 ## Output Files
 
@@ -562,10 +566,10 @@ Exported messages are written as `.eml` files to `export/{date}/`, in the tempor
 - **v3.5:** MCP in `serve`
 - **v3.6:** more actions for all protocols
 - **v4.0:** `gmail`; build tags split the release into three `gomailtest` binaries
-- **v4.x:** applications in `apps/`
+- **v4.x:** applications in `src/apps/`
 - **v4.3.18:** `--oneline`
 - **v4.3.19:** message queue; `queue` subcommand
 
-The current version is in `internal/common/version/version.go`.
+The current version is in `src/internal/common/version/version.go`.
 
                           ..ooOO END OOoo..
