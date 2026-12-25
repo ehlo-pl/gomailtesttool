@@ -9,7 +9,7 @@
 
 ```powershell
 # Build all tools at once
-.\build-all.ps1
+.\src\build-all.ps1
 ```
 
 This creates `bin/gomailtest.exe`.
@@ -74,9 +74,10 @@ gomailtesttool/
 │   │   ├── jmap/protocol/        # JMAP types and session parsing
 │   │   ├── pop3/protocol/        # POP3 wire protocol
 │   │   └── smtp/                 # SMTP protocol, TLS, Exchange detection
-│   └── go.mod
+│   ├── go.mod
+│   └── build-all.ps1            # Build script for all binaries
 ├── docs/protocols/               # Per-protocol documentation
-└── build-all.ps1                 # Build script for all binaries
+└── Makefile
 ```
 
 ## Verification
@@ -159,10 +160,10 @@ make build-standard-only
 
 ```powershell
 # SMTP + IMAP only → bin/gomailtest-smtp-imap.exe
-.\build-all.ps1 -Protocols "smtp imap"
+.\src\build-all.ps1 -Protocols "smtp imap"
 
 # Microsoft Graph + Gmail → bin/gomailtest-msgraph-gmail.exe
-.\build-all.ps1 -Protocols "msgraph gmail"
+.\src\build-all.ps1 -Protocols "msgraph gmail"
 ```
 
 ### Direct `go build`

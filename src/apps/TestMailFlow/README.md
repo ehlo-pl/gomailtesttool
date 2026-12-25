@@ -25,7 +25,7 @@ It reuses gomailtesttool's protocol code: the fetch sessions also used by `dmarc
 
 ```bash
 make build-tmf                   # bin/testmailflow(.exe)
-./build-all.ps1 -MailFlow        # Windows / PowerShell
+./src/build-all.ps1 -MailFlow    # Windows / PowerShell
 go -C src build -o ../bin/testmailflow ./apps/TestMailFlow/cmd/testmailflow
 ```
 

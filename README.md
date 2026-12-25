@@ -123,7 +123,7 @@ An EWS-only Free/Busy smoke test: queries `GetUserAvailability` for one or more 
 
 ```powershell
 # Build all tools
-.\build-all.ps1
+.\src\build-all.ps1
 
 # Or build only the unified binary
 go -C src build -o ../bin/gomailtest.exe ./cmd/gomailtest
@@ -296,7 +296,7 @@ Companion applications such as `dmarcanalyzer` and `testmailflow` add workflows 
 6. **Make stateful work restart-safe and deletion opt-in.** Persist progress and deduplication keys so retries and restarts do not silently lose work or repeatedly process the same message. Delete only explicitly selected messages after successful processing, with documented confirmation and provider-specific behavior. Use read-only mailbox permissions unless deletion is enabled.
 7. **Protect credentials and untrusted content.** Never commit real credentials or expose them in logs, reports or metrics. Protect configuration, message files and databases with owner-only permissions or Windows ACLs. Treat downloaded MIME, XML and archives as untrusted: bound parsing/decompression and escape content for each output format. Services must use non-interactive authentication; network endpoints need an explicit trust boundary and restricted exposure. Follow [SECURITY.md](.github/SECURITY.md).
 8. **Preserve portable deployment.** Prefer a standalone, pure-Go binary without CGO or external runtime dependencies, as the existing applications do. Keep platform-specific service and logging code behind build tags, with appropriate implementations for other platforms. Store writable state in an application data directory, not the source tree or binary directory.
-9. **Ship documentation, tests and build integration together.** Add an application README covering build commands, configuration, permissions, output, state and platform limitations, and link it here. Add focused tests using synthetic messages or fake fetch/send implementations; keep credential-dependent integration tests opt-in. Run affected tests and the repository's formatter/linter, and check supported platform builds. Register the binary in `Makefile`, `build-all.ps1` and `.github/workflows/build.yml`, including release packaging.
+9. **Ship documentation, tests and build integration together.** Add an application README covering build commands, configuration, permissions, output, state and platform limitations, and link it here. Add focused tests using synthetic messages or fake fetch/send implementations; keep credential-dependent integration tests opt-in. Run affected tests and the repository's formatter/linter, and check supported platform builds. Register the binary in `Makefile`, `src/build-all.ps1` and `.github/workflows/build.yml`, including release packaging.
 
 Use [DMARCanalyzer](src/apps/DMARCanalyzer/README.md) as a collection/reporting example and [TestMailFlow](src/apps/TestMailFlow/README.md) as a scheduled-service example.
 

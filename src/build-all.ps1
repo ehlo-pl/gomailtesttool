@@ -1,10 +1,11 @@
 #!/usr/bin/env pwsh
 # Build script for gomailtesttool
-# Builds the unified gomailtest binary (optimized)
+# Builds the unified gomailtest binary (optimized) into bin\ in the repository
+# root. It can be started from any directory.
 #
 # To build a protocol-subset binary, pass the -Protocols parameter with a
 # space-separated list of protocol tags, e.g.:
-#   .\build-all.ps1 -Protocols "smtp imap pop3"
+#   .\src\build-all.ps1 -Protocols "smtp imap pop3"
 # Valid protocol tags: smtp, imap, pop3, jmap, ews, gmail, msgraph
 # The output binary will be named gomailtest-<protocol1>-<protocol2>...exe
 #
@@ -44,19 +45,21 @@ Write-ColorOutput "`n═══════════════════�
 Write-ColorOutput "  gomailtesttool Suite - Build Script" "Cyan"
 Write-ColorOutput "═══════════════════════════════════════════════════════════`n" "Cyan"
 
+# This script is in src, the Go module root
+$srcDir = $PSScriptRoot
+$repoRoot = Split-Path -Parent $PSScriptRoot
+
 # Ensure bin directory exists
-$binDir = Join-Path $PSScriptRoot "bin"
+$binDir = Join-Path $repoRoot "bin"
 New-Item -ItemType Directory -Path $binDir -Force | Out-Null
 
-# Go module root
-$srcDir = Join-Path $PSScriptRoot "src"
-$versionFile = Join-Path $PSScriptRoot "src/internal/common/version/version.go"
+$versionFile = Join-Path $srcDir "internal/common/version/version.go"
 
 # Validate version: on a release branch (b<major>.<minor>.<patch>) raise
 # version.go to the branch version. It is never lowered.
 $branch = ""
 if (Get-Command git -ErrorAction SilentlyContinue) {
-    $branch = "$(git -C $PSScriptRoot branch --show-current 2>$null)".Trim()
+    $branch = "$(git -C $repoRoot branch --show-current 2>$null)".Trim()
 }
 if ($branch -cmatch '^b(\d+\.\d+\.\d+)$') {
     $branchVersion = $Matches[1]
@@ -70,7 +73,7 @@ if ($branch -cmatch '^b(\d+\.\d+\.\d+)$') {
         $source = $source -replace '(const Version = ")[^"]+(")', "`${1}$branchVersion`${2}"
         [System.IO.File]::WriteAllText($versionFile, $source)
         Write-ColorOutput "  Version raised $fileVersion -> $branchVersion (branch $branch); commit version.go" "Yellow"
-        if (-not (Test-Path (Join-Path $PSScriptRoot "docs/ChangeLog/$branchVersion.md"))) {
+        if (-not (Test-Path (Join-Path $repoRoot "docs/ChangeLog/$branchVersion.md"))) {
             Write-ColorOutput "  WARNING: docs/ChangeLog/$branchVersion.md is missing" "Yellow"
         }
     } elseif ([version]$branchVersion -lt [version]$fileVersion) {
@@ -114,7 +117,7 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 
-$relPath = $outputFile.Replace($PSScriptRoot + [System.IO.Path]::DirectorySeparatorChar, "")
+$relPath = $outputFile.Replace($repoRoot + [System.IO.Path]::DirectorySeparatorChar, "")
 Write-ColorOutput "  Built $relPath — version $version" "Green"
 
 # Build dmarcanalyzer

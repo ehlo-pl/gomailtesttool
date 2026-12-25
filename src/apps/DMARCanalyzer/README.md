@@ -18,7 +18,7 @@ Forensic (ruf / ARF) reports are detected and counted as `forensic_skipped`; the
 
 ```bash
 make build-dmarc                 # bin/dmarcanalyzer(.exe)
-./build-all.ps1 -Dmarc           # Windows / PowerShell
+./src/build-all.ps1 -Dmarc       # Windows / PowerShell
 go -C src build -o ../bin/dmarcanalyzer ./apps/DMARCanalyzer/cmd/dmarcanalyzer
 ```
 

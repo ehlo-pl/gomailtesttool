@@ -26,7 +26,7 @@ Real, engaged recipients still matter.
 
 ```bash
 make build-warmup                 # bin/warmingup(.exe)
-./build-all.ps1 -Warmup           # Windows / PowerShell
+./src/build-all.ps1 -Warmup       # Windows / PowerShell
 GOOS=linux GOARCH=amd64 go -C src build -o ../bin/warmingup ./apps/warmingup/cmd/warmingup
 ```
 
@@ -186,7 +186,7 @@ sudo systemd-run --pty --uid=warmingup -p EnvironmentFile=/etc/warmingup/warming
 
 ## Windows service
 
-From an **elevated** PowerShell in the repository, after `./build-all.ps1 -Warmup`:
+From an **elevated** PowerShell in the repository, after `./src/build-all.ps1 -Warmup`:
 
 ```powershell
 $app  = "$env:ProgramFiles\warmingup"      # only administrators can replace the program

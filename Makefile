@@ -26,7 +26,7 @@ else
   BINARY_CUSTOM := bin/gomailtest-$(PROTO_SUFFIX)
 endif
 
-.PHONY: build build-all build-dmarc build-tmf build-warmup build-hybrid build-verbose build-custom build-smtp-only build-msgraph-only build-standard-only test integration-test clean help
+.PHONY: build build-all build-dmarc build-tmf build-warmup build-hybrid build-verbose build-custom build-smtp-only build-msgraph-only build-standard-only test clean help
 
 build: ## Build the gomailtest binary with all protocols (optimized for size & reproducibility)
 	go -C src build -ldflags="-s -w" -trimpath -o ../$(BINARY) ./cmd/gomailtest
@@ -69,10 +69,6 @@ build-standard-only: ## Build a binary with SMTP, IMAP, and POP3 protocols only
 
 test: ## Run unit tests
 	go -C src test ./...
-
-integration-test: build ## Run MS Graph integration tests (requires MSGRAPH* env vars)
-	@sh scripts/check-integration-env.sh
-	go -C src test -tags integration -v -timeout 120s ./tests/integration/
 
 clean: ## Remove build artifacts
 	rm -f $(BINARY) $(DMARC_BINARY) $(TMF_BINARY) $(WARMUP_BINARY) bin/gomailtest-*

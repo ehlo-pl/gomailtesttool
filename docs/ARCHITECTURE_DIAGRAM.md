@@ -178,9 +178,9 @@ gomailtesttool/
 │   │       ├── env/                  # MSGRAPH* variables
 │   │       └── release/              # Release automation
 │   │
-│   └── tests/integration/            # MS Graph integration tests (tag: integration)
+│   ├── tests/integration/            # MS Graph integration tests (tag: integration)
+│   └── build-all.ps1                 # Windows build script
 │
-├── scripts/check-integration-env.sh  # Checks MSGRAPH* before the integration tests
 ├── docs/                             # User and developer documentation
 │   ├── actions/                      # One guide per action
 │   ├── protocols/                    # One guide per protocol, and serve
@@ -195,8 +195,7 @@ gomailtesttool/
 │   ├── ChangeLog/                    # One file per version
 │   ├── migration/                    # Plans of past changes
 │   └── cr-results/                   # Past code reviews
-├── Makefile                          # Primary build system
-└── build-all.ps1                     # Windows build script
+└── Makefile                          # Primary build system
 ```
 
 ## Command Structure
@@ -252,10 +251,9 @@ make build-dmarc | build-tmf | build-warmup | build-hybrid
                         → one application
 make build-all          → gomailtest and all four applications
 make test               → go -C src test ./...
-make integration-test   → build, check environment, MS Graph integration tests
 ```
 
-`build-all.ps1` does the same on Windows: `-Protocols "smtp imap"`, `-Dmarc`, `-MailFlow`, `-Warmup`, `-Hybrid`.
+`src/build-all.ps1` does the same on Windows: `-Protocols "smtp imap"`, `-Dmarc`, `-MailFlow`, `-Warmup`, `-Hybrid`.
 
 ### Build tags
 
@@ -540,7 +538,7 @@ The release itself is built by GitHub Actions when the tag is pushed.
 ## Tests
 
 - **Unit tests** are next to the code: `go -C src test ./...`. Protocol tests run against fake servers in the test process. See [UNIT_TESTS.md](UNIT_TESTS.md).
-- **Integration tests** in `src/tests/integration/` send through Microsoft Graph and need the `MSGRAPH*` variables: `make integration-test`. See [INTEGRATION_TESTS.md](INTEGRATION_TESTS.md).
+- **Integration tests** in `src/tests/integration/` send through Microsoft Graph and need the `MSGRAPH*` variables. Build `gomailtest` first, then run `go -C src test -tags integration -v ./tests/integration/`. See [INTEGRATION_TESTS.md](INTEGRATION_TESTS.md).
 
 ## Output Files
 

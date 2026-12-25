@@ -28,8 +28,8 @@ go -C src vet ./...
 ```
 
 - Run `go` commands in `src/`, or with `go -C src`; there is no Go module in the repository root. Package paths in this file and in the documentation, such as `internal/common/security`, are relative to `src/`.
-- Windows without make: `.\build-all.ps1`. On a branch named `b<version>` it raises the version in `version.go` to match.
-- `make integration-test` sends real mail through Microsoft Graph and needs the `MSGRAPH*` variables. Do not run it unless asked.
+- Windows without make: `.\src\build-all.ps1`. On a branch named `b<version>` it raises the version in `version.go` to match.
+- The integration tests (`go -C src test -tags integration -v ./tests/integration/`, after a build) send real mail through Microsoft Graph and need the `MSGRAPH*` variables. Do not run them unless asked.
 - After changing imports, build tags or shared code, also build the release variants: `-tags custom,smtp,pop3,imap,jmap`, `-tags custom,ews,msgraph`, `-tags custom,gmail`.
 - After changing files with build constraints: `GOOS=linux go -C src vet ./...`.
 - CI runs golangci-lint with the default linters (`.golangci.yml`).

@@ -48,7 +48,7 @@ Create a new file `docs/ChangeLog/2.1.0.md`:
 
 ### Step 3: Verify Build (Optional)
 ```powershell
-.\build-all.ps1
+.\src\build-all.ps1
 .\bin\gomailtest.exe --version
 # Should output: ... Version 2.1.0
 ```
