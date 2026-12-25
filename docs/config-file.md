@@ -91,7 +91,7 @@ gomailtest msgraph sendmail --config ./msgraph-prod.yaml
 sections provide defaults for the SMTP and Microsoft Graph base configuration
 that would otherwise come only from `SMTP*`/`MSGRAPH*` environment variables
 (see [docs/protocols/serve.md](protocols/serve.md) and
-[.env.example](../.env.example)). Environment variables still take precedence
+[.env.example](docker/.env.example)). Environment variables still take precedence
 over the config file sections.
 
 ```yaml

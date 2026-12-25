@@ -209,7 +209,7 @@ func Run(opts Options) error {
 			prURL, err := opts.dry2("gh pr create", func() (string, error) {
 				return CreatePR(
 					fmt.Sprintf("Release v%s", newVer),
-					fmt.Sprintf("Release v%s\n\nSee ChangeLog/%s.md for details.", newVer, newVer),
+					fmt.Sprintf("Release v%s\n\nSee docs/ChangeLog/%s.md for details.", newVer, newVer),
 					"main",
 				)
 			})

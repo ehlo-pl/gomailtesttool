@@ -68,8 +68,8 @@ if ($branch -cmatch '^b(\d+\.\d+\.\d+)$') {
         $source = $source -replace '(const Version = ")[^"]+(")', "`${1}$branchVersion`${2}"
         [System.IO.File]::WriteAllText($versionFile, $source)
         Write-ColorOutput "  Version raised $fileVersion -> $branchVersion (branch $branch); commit version.go" "Yellow"
-        if (-not (Test-Path (Join-Path $PSScriptRoot "ChangeLog/$branchVersion.md"))) {
-            Write-ColorOutput "  WARNING: ChangeLog/$branchVersion.md is missing" "Yellow"
+        if (-not (Test-Path (Join-Path $PSScriptRoot "docs/ChangeLog/$branchVersion.md"))) {
+            Write-ColorOutput "  WARNING: docs/ChangeLog/$branchVersion.md is missing" "Yellow"
         }
     } elseif ([version]$branchVersion -lt [version]$fileVersion) {
         Write-ColorOutput "  WARNING: branch $branch is older than version.go ($fileVersion); not changed" "Yellow"

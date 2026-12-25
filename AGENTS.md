@@ -60,7 +60,7 @@ A change that users notice includes its documentation:
 
 - `docs/protocols/<name>.md`, `docs/actions/<action>.md`, `docs/queue.md`, or the README of the application
 - examples in `docs/config-examples/` and `docs/env-examples/` for new settings
-- `ChangeLog/<version>.md`
+- `docs/ChangeLog/<version>.md`
 - `docs/ARCHITECTURE_DIAGRAM.md` if packages, commands or build steps change
 
 ## Versions and Git

@@ -182,15 +182,17 @@ gomailtesttool/
 │   ├── protocols/                    # One guide per protocol, and serve
 │   ├── queue.md                      # Message queue
 │   ├── config-examples/, env-examples/
-│   └── config-file.md, BUILD.md, RELEASE.md, TOOLS.md, ...
-├── ChangeLog/                        # One file per version
-├── migration/                        # Plans of past changes
-├── cr-results/                       # Past code reviews
+│   ├── config-file.md, BUILD.md, RELEASE.md, TOOLS.md, ...
+│   ├── docker/                       # Runs 'gomailtest serve' in a container
+│   │   ├── Dockerfile
+│   │   ├── docker-compose.serve-smtp.yml     # serve with SMTP, queue on a volume
+│   │   ├── docker-compose.msgraph.yml        # Adds Microsoft Graph
+│   │   └── .env.example              # Settings; copy to .env
+│   ├── ChangeLog/                    # One file per version
+│   ├── migration/                    # Plans of past changes
+│   └── cr-results/                   # Past code reviews
 ├── Makefile                          # Primary build system
-├── build-all.ps1                     # Windows build script
-├── Dockerfile                        # Image that runs 'gomailtest serve'
-├── docker-compose.serve-smtp.yml     # serve with SMTP, queue on a volume
-└── docker-compose.msgraph.yml        # Adds Microsoft Graph
+└── build-all.ps1                     # Windows build script
 ```
 
 ## Command Structure

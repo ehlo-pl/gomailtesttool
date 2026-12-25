@@ -11,4 +11,4 @@ AI usage (see [Code of Conduct](CODE_OF_CONDUCT.md)):
 
 Behavior change that users notice:
 - none / what changed and what users have to do:
-- Documentation and `ChangeLog/` updated: yes / not needed
+- Documentation and `docs/ChangeLog/` updated: yes / not needed

@@ -204,7 +204,7 @@ Leaving out `msgraph` saves the most, about 25 MB. The [message queue](queue.md)
 
 > **Check the size after changing Microsoft Graph code.** A type that holds a `*msgraphsdk.GraphServiceClient` and is used through an interface can make the linker keep every method of the Graph SDK. That once made the full build 137 MB. Hold `abstractions.RequestAdapter` instead, as `queueSender` in `internal/protocols/msgraph/queue.go` does.
 
-For an earlier detailed analysis, see [BINARY_OPTIMIZATION_REPORT.md](../cr-results/BINARY_OPTIMIZATION_REPORT.md).
+For an earlier detailed analysis, see [BINARY_OPTIMIZATION_REPORT.md](cr-results/BINARY_OPTIMIZATION_REPORT.md).
 
 ### Why These Sizes?
 

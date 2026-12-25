@@ -9,7 +9,7 @@ change.
 
 It is one binary with no runtime dependencies, built on the gomailtest
 protocol code (EWS for on-premises mailboxes, Microsoft Graph for Exchange
-Online mailboxes). See `migration/4.4.0_ExchSE_EXO_hybrid_test.md` for the
+Online mailboxes). See `docs/migration/4.4.0_ExchSE_EXO_hybrid_test.md` for the
 design and the manual runbook.
 
 ## What it tests

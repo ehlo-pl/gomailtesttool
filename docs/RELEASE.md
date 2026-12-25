@@ -18,8 +18,8 @@ To update the version, edit the `Version` constant in `internal/common/version/v
   - `z` (Patch): Bug fixes, documentation updates.
 
 ### Changelog Format
-Changelogs are stored as individual files in the `ChangeLog/` directory:
-- **Location:** `ChangeLog/{version}.md` (e.g., `ChangeLog/1.16.2.md`)
+Changelogs are stored as individual files in the `docs/ChangeLog/` directory:
+- **Location:** `docs/ChangeLog/{version}.md` (e.g., `docs/ChangeLog/1.16.2.md`)
 - **Format:** [Keep a Changelog](https://keepachangelog.com) style.
 
 ## 2. Release Process
@@ -35,7 +35,7 @@ const Version = "2.1.0"  // Change this line
 ```
 
 ### Step 2: Create Changelog
-Create a new file `ChangeLog/2.1.0.md`:
+Create a new file `docs/ChangeLog/2.1.0.md`:
 ```markdown
 ## [2.1.0] - 2026-01-05
 
@@ -55,7 +55,7 @@ Create a new file `ChangeLog/2.1.0.md`:
 
 ### Step 4: Commit Changes
 ```powershell
-git add internal/common/version/version.go ChangeLog/2.1.0.md
+git add internal/common/version/version.go docs/ChangeLog/2.1.0.md
 git commit -m "Release v2.1.0"
 git push origin main
 ```
@@ -112,5 +112,5 @@ To perform a release:
 1. Read `internal/common/version/version.go` to get the current version.
 2. Increment according to Semantic Versioning (major.minor.patch).
 3. Update the `Version` const in `internal/common/version/version.go`.
-4. Write `ChangeLog/{version}.md`.
+4. Write `docs/ChangeLog/{version}.md`.
 5. Commit and tag the release.
