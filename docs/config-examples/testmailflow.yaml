@@ -1,5 +1,5 @@
 # testmailflow.yaml — testmailflow run --config testmailflow.yaml
-# See apps/TestMailFlow/README.md.
+# See src/apps/TestMailFlow/README.md.
 
 testmailflow:
   http: 127.0.0.1:9925          # /healthz and /metrics; remove to disable

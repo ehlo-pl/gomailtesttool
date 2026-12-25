@@ -6,10 +6,10 @@ This document is the **definitive guide** for versioning and releasing the `goma
 
 ### Single Source of Truth
 The version is stored in **one place only**:
-- File: `internal/common/version/version.go`
+- File: `src/internal/common/version/version.go`
 - Format: Go const string (e.g., `const Version = "2.0.2"`)
 
-To update the version, edit the `Version` constant in `internal/common/version/version.go`. No external VERSION files are needed.
+To update the version, edit the `Version` constant in `src/internal/common/version/version.go`. No external VERSION files are needed.
 
 ### Version Numbering
 - **Format:** `x.y.z` (Semantic Versioning)
@@ -29,7 +29,7 @@ Use the manual release flow below. GitHub Actions handles the cross-platform bui
 ### Step 1: Update Version
 Update the version constant with the new number (e.g., `2.1.0`).
 
-Edit `internal/common/version/version.go`:
+Edit `src/internal/common/version/version.go`:
 ```go
 const Version = "2.1.0"  // Change this line
 ```
@@ -48,14 +48,14 @@ Create a new file `docs/ChangeLog/2.1.0.md`:
 
 ### Step 3: Verify Build (Optional)
 ```powershell
-.\build-all.ps1
+.\src\build-all.ps1
 .\bin\gomailtest.exe --version
 # Should output: ... Version 2.1.0
 ```
 
 ### Step 4: Commit Changes
 ```powershell
-git add internal/common/version/version.go docs/ChangeLog/2.1.0.md
+git add src/internal/common/version/version.go docs/ChangeLog/2.1.0.md
 git commit -m "Release v2.1.0"
 git push origin main
 ```
@@ -86,7 +86,7 @@ When a tag matching `v*` is pushed (e.g., `v2.1.0`), the `.github/workflows/buil
 
 ### Build Fails in GitHub Actions
 - Check the workflow logs: `gh run view --log-failed`
-- Ensure `go.mod` and `build.yml` both target the same Go version.
+- Ensure `src/go.mod` and `build.yml` both target the same Go version.
 
 ### Emergency Rollback
 If a bad release is pushed:
@@ -109,8 +109,8 @@ If a bad release is pushed:
 ## For Future AI Assistants
 
 To perform a release:
-1. Read `internal/common/version/version.go` to get the current version.
+1. Read `src/internal/common/version/version.go` to get the current version.
 2. Increment according to Semantic Versioning (major.minor.patch).
-3. Update the `Version` const in `internal/common/version/version.go`.
+3. Update the `Version` const in `src/internal/common/version/version.go`.
 4. Write `docs/ChangeLog/{version}.md`.
 5. Commit and tag the release.

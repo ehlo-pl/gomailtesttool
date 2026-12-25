@@ -56,7 +56,7 @@ Reviewers may ask the contributor to walk through the change. If that walkthroug
 Testing has to match the change:
 
 - Documentation only: read the updated pages and check the commands and links
-- Code: add or update focused tests, and run `go vet ./...` and `go test ./...`
+- Code: add or update focused tests, and run `go -C src vet ./...` and `go -C src test ./...`
 - Build tags, imports, or release files: also build the release variants listed in [AGENTS.md](../AGENTS.md)
 - Login, TLS, sending, deleting, or the message queue: also test against a real or local mail server when the behavior can only be shown there. Use test accounts and mailboxes only
 

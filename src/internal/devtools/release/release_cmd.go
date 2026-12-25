@@ -28,7 +28,7 @@ func NewCmd() *cobra.Command {
 Steps performed:
   1.  Check git working tree status
   2.  Scan files for accidentally committed secrets
-  3.  Read current version from internal/common/version/version.go
+  3.  Read current version from src/internal/common/version/version.go
   4.  Prompt for new version (patch / minor / custom)
   5.  Update version file
   6.  Collect changelog sections (Added / Changed / Fixed / Security)
@@ -69,7 +69,7 @@ Flags:
 	cmd.Flags().BoolVar(&noDevBranch, "no-dev-branch", false, "Skip creating next dev branch")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Print actions without executing them")
 	cmd.Flags().StringVar(&versionFile, "version-file", "",
-		"Path to version.go relative to project root (default: internal/common/version/version.go)")
+		"Path to version.go relative to project root (default: src/internal/common/version/version.go)")
 
 	return cmd
 }

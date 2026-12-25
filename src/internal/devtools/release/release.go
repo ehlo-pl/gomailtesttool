@@ -1,7 +1,7 @@
 // Package release implements interactive release automation for gomailtesttool.
 // It replicates run-interactive-release.ps1 in portable Go, and fixes a latent
 // bug in that script which read/wrote the legacy src\VERSION path instead of
-// internal/common/version/version.go.
+// src/internal/common/version/version.go.
 package release
 
 import (
@@ -13,7 +13,7 @@ import (
 // Options controls optional steps in the release flow.
 type Options struct {
 	ProjectRoot      string
-	VersionFilePath  string // relative to ProjectRoot; default: internal/common/version/version.go
+	VersionFilePath  string // relative to ProjectRoot; default: src/internal/common/version/version.go
 	SkipSecurityScan bool
 	SkipPush         bool
 	NoDevBranch      bool
@@ -26,7 +26,7 @@ func (o *Options) versionFile() string {
 	if o.VersionFilePath != "" {
 		return filepath.Join(o.ProjectRoot, o.VersionFilePath)
 	}
-	return filepath.Join(o.ProjectRoot, "internal", "common", "version", "version.go")
+	return filepath.Join(o.ProjectRoot, "src", "internal", "common", "version", "version.go")
 }
 
 func (o *Options) printf(format string, args ...any) {

@@ -4,17 +4,17 @@ Instructions for AI coding agents and contributors. This file is the single sour
 
 ## Project
 
-`gomailtest` is a CLI for testing mail infrastructure (SMTP, IMAP, POP3, JMAP, EWS, Microsoft Graph, Gmail) with an HTTP/MCP server (`serve`) and a persistent message queue. Four applications in `apps/` build on the same code. Go module `github.com/ehlo-pl/gomailtesttool`; the Go version is in `go.mod`. Everything is pure Go without CGO and must build for Windows, Linux and macOS.
+`gomailtest` is a CLI for testing mail infrastructure (SMTP, IMAP, POP3, JMAP, EWS, Microsoft Graph, Gmail) with an HTTP/MCP server (`serve`) and a persistent message queue. Four applications in `src/apps/` build on the same code. Go module `github.com/ehlo-pl/gomailtesttool`; the module root is `src/`, and the Go version is in `src/go.mod`. Everything is pure Go without CGO and must build for Windows, Linux and macOS.
 
 | Path | Contents |
 |------|----------|
-| `cmd/gomailtest/` | Entry point; one `protocols_<name>.go` per protocol, selected by build tags |
-| `internal/protocols/<name>/` | Protocol implementations |
-| `internal/common/` | Shared packages: logging, sending, fetching, TLS, validation, ... |
-| `internal/queue/`, `internal/queuecmd/`, `internal/backends/` | Message queue and its workers |
-| `internal/serve/` | HTTP and MCP server |
-| `internal/webui/` | Web interface of the server; list every new protocol action there |
-| `apps/<name>/` | Applications, each with its own `cmd/` and `internal/` |
+| `src/cmd/gomailtest/` | Entry point; one `protocols_<name>.go` per protocol, selected by build tags |
+| `src/internal/protocols/<name>/` | Protocol implementations |
+| `src/internal/common/` | Shared packages: logging, sending, fetching, TLS, validation, ... |
+| `src/internal/queue/`, `src/internal/queuecmd/`, `src/internal/backends/` | Message queue and its workers |
+| `src/internal/serve/` | HTTP and MCP server |
+| `src/internal/webui/` | Web interface of the server; list every new protocol action there |
+| `src/apps/<name>/` | Applications, each with its own `cmd/` and `internal/` |
 
 [docs/ARCHITECTURE_DIAGRAM.md](docs/ARCHITECTURE_DIAGRAM.md) has the details, including which package may import which.
 
@@ -23,14 +23,15 @@ Instructions for AI coding agents and contributors. This file is the single sour
 ```
 make build             # bin/gomailtest (.exe on Windows), all protocols
 make build-all         # also the four applications
-make test              # go test ./...
-go vet ./...
+make test              # go -C src test ./...
+go -C src vet ./...
 ```
 
-- Windows without make: `.\build-all.ps1`. On a branch named `b<version>` it raises the version in `version.go` to match.
-- `make integration-test` sends real mail through Microsoft Graph and needs the `MSGRAPH*` variables. Do not run it unless asked.
+- Run `go` commands in `src/`, or with `go -C src`; there is no Go module in the repository root. Package paths in this file and in the documentation, such as `internal/common/security`, are relative to `src/`.
+- Windows without make: `.\src\build-all.ps1`. On a branch named `b<version>` it raises the version in `version.go` to match.
+- The integration tests (`go -C src test -tags integration -v ./tests/integration/`, after a build) send real mail through Microsoft Graph and need the `MSGRAPH*` variables. Do not run them unless asked.
 - After changing imports, build tags or shared code, also build the release variants: `-tags custom,smtp,pop3,imap,jmap`, `-tags custom,ews,msgraph`, `-tags custom,gmail`.
-- After changing files with build constraints: `GOOS=linux go vet ./...`.
+- After changing files with build constraints: `GOOS=linux go -C src vet ./...`.
 - CI runs golangci-lint with the default linters (`.golangci.yml`).
 
 ## Rules for code
@@ -65,7 +66,7 @@ A change that users notice includes its documentation:
 
 ## Versions and Git
 
-- The version is only in `internal/common/version/version.go`. See [docs/RELEASE.md](docs/RELEASE.md).
+- The version is only in `src/internal/common/version/version.go`. See [docs/RELEASE.md](docs/RELEASE.md).
 - Work happens on branches named `b<version>`, for example `b4.3.19`, and is merged into `main` by pull request.
 - Do not commit, push, tag or publish unless asked. Pushing a tag `v*` starts a release.
 - Line endings are mixed in working copies. Keep those of the file you edit.

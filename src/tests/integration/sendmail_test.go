@@ -17,7 +17,7 @@ import (
 //   - a CSV log file is created in the temp directory
 //
 // Requires env vars: MSGRAPHTENANTID, MSGRAPHCLIENTID, MSGRAPHSECRET, MSGRAPHMAILBOX
-// Run with: go test -tags integration -v ./tests/integration/
+// Run with: go -C src test -tags integration -v ./tests/integration/
 func TestSendMail(t *testing.T) {
 	requiredEnv := []string{
 		"MSGRAPHTENANTID",
@@ -31,8 +31,8 @@ func TestSendMail(t *testing.T) {
 		}
 	}
 
-	// Resolve binary relative to this file's location (tests/integration/ → ../../bin/)
-	binary := filepath.Join("..", "..", "bin", "gomailtest")
+	// Resolve binary relative to this file's location (src/tests/integration/ → ../../../bin/)
+	binary := filepath.Join("..", "..", "..", "bin", "gomailtest")
 	if runtime.GOOS == "windows" {
 		binary += ".exe"
 	}

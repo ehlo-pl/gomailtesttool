@@ -18,8 +18,8 @@ Forensic (ruf / ARF) reports are detected and counted as `forensic_skipped`; the
 
 ```bash
 make build-dmarc                 # bin/dmarcanalyzer(.exe)
-./build-all.ps1 -Dmarc           # Windows / PowerShell
-go build -o bin/dmarcanalyzer ./apps/DMARCanalyzer/cmd/dmarcanalyzer
+./src/build-all.ps1 -Dmarc       # Windows / PowerShell
+go -C src build -o ../bin/dmarcanalyzer ./apps/DMARCanalyzer/cmd/dmarcanalyzer
 ```
 
 Pure Go (SQLite via `modernc.org/sqlite`, no CGO). Release ZIPs include the binary.
@@ -146,7 +146,7 @@ msgraph:
   mailbox: dmarc@example.com
 ```
 
-More: [docs/config-examples/dmarc-msgraph.yaml](../../docs/config-examples/dmarc-msgraph.yaml), [docs/config-examples/dmarc-imap.yaml](../../docs/config-examples/dmarc-imap.yaml), [docs/env-examples/dmarc-gmail.env](../../docs/env-examples/dmarc-gmail.env).
+More: [docs/config-examples/dmarc-msgraph.yaml](../../../docs/config-examples/dmarc-msgraph.yaml), [docs/config-examples/dmarc-imap.yaml](../../../docs/config-examples/dmarc-imap.yaml), [docs/env-examples/dmarc-gmail.env](../../../docs/env-examples/dmarc-gmail.env).
 
 ## Scheduling
 
@@ -182,7 +182,7 @@ Timestamps are Unix seconds (UTC). The file can be queried directly, e.g. with `
 ## Code layout
 
 ```
-apps/DMARCanalyzer/
+src/apps/DMARCanalyzer/
   cmd/dmarcanalyzer/      main
   internal/cli/           cobra commands (collect, extract, report, run, db)
   internal/config/        global config (DMARC* env vars, data dir)
@@ -192,6 +192,6 @@ apps/DMARCanalyzer/
   internal/store/         SQLite schema and queries
   internal/report/        period bucketing, aggregation, renderers
   internal/testutil/      synthetic reports and messages for tests
-internal/common/fetch/    protocol-neutral fetch.Session API
-internal/protocols/*/fetchraw.go   Graph, Gmail, IMAP, POP3 implementations
+src/internal/common/fetch/ protocol-neutral fetch.Session API
+src/internal/protocols/*/fetchraw.go   Graph, Gmail, IMAP, POP3 implementations
 ```

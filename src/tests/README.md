@@ -13,7 +13,7 @@ This directory is for:
 ## Directory Structure
 
 ```
-tests/
+src/tests/
 ├── README.md              # This file
 └── (Future test scripts will be added here)
 ```
@@ -27,7 +27,7 @@ Test scripts should follow the naming convention: `Test-*.ps1`
 To run all test scripts:
 
 ```powershell
-Get-ChildItem -Path tests -Filter 'Test-*.ps1' | ForEach-Object { & $_.FullName }
+Get-ChildItem -Path src/tests -Filter 'Test-*.ps1' | ForEach-Object { & $_.FullName }
 ```
 
 ## Creating New Tests

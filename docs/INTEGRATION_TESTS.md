@@ -271,7 +271,7 @@ Invoke-RestMethod -Method POST `
 **Unit tests with the race detector:**
 
 The retry logic itself is covered by unit tests in
-`internal/protocols/msgraph/empty_result_retry_test.go` (no tenant needed).
+`src/internal/protocols/msgraph/empty_result_retry_test.go` (no tenant needed).
 Running them with `-race` requires cgo, which on Windows needs a gcc
 toolchain:
 
@@ -280,7 +280,7 @@ toolchain:
 winget install BrechtSanders.WinLibs.POSIX.UCRT
 
 # Run the msgraph tests with the race detector
-$env:CGO_ENABLED = "1"; go test -race ./internal/protocols/msgraph/ ./internal/common/retry/
+$env:CGO_ENABLED = "1"; go -C src test -race ./internal/protocols/msgraph/ ./internal/common/retry/
 ```
 
 ## Load Balancer / Address Override Testing

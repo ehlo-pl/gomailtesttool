@@ -2,10 +2,10 @@ FROM golang:1.27-alpine AS builder
 
 WORKDIR /src
 
-COPY go.mod go.sum ./
+COPY src/go.mod src/go.sum ./
 RUN go mod download
 
-COPY . .
+COPY src/ .
 RUN go build -ldflags="-s -w" -o /gomailtest ./cmd/gomailtest
 
 
