@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>gomailtest</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>gomailtest <small id="version"></small></h1>
+  <nav id="nav" hidden aria-label="Pages">
+    <button type="button" data-page="send">Send</button>
+    <button type="button" data-page="queue">Queue</button>
+    <button type="button" data-page="actions">Actions</button>
+  </nav>
+  <button type="button" id="logout" class="quiet" hidden>Forget key</button>
+</header>
+<noscript><p class="notice bad">This page needs JavaScript.</p></noscript>
+<main>
+  <section id="login" hidden>
+    <h2>Enter the API key</h2>
+    <p class="hint">The value of <code>--api-key</code> or <code>SERVE_API_KEY</code>. It is kept in this browser tab only.</p>
+    <form id="login-form">
+      <label for="key">API key</label>
+      <input id="key" type="password" autocomplete="off" required>
+      <div class="buttons"><button type="submit">Continue</button></div>
+      <p id="login-status" role="alert"></p>
+    </form>
+  </section>
+
+  <section id="send" hidden>
+    <h2>Send a message</h2>
+    <form id="send-form">
+      <div class="field"><label for="backend">Send with</label><select id="backend"></select></div>
+      <p id="backend-note" class="notice" hidden></p>
+      <div class="field" data-field="from"><label for="from">From</label><input id="from" placeholder="server setting" autocomplete="off"></div>
+      <div class="field"><label for="to">To</label><input id="to" placeholder="user@example.com, other@example.com" autocomplete="off"></div>
+      <div class="field"><label for="cc">Cc</label><input id="cc" autocomplete="off"></div>
+      <div class="field" data-field="bcc"><label for="bcc">Bcc</label><input id="bcc" autocomplete="off"></div>
+      <div class="field"><label for="subject">Subject</label><input id="subject" required autocomplete="off"></div>
+      <div class="field" data-field="priority"><label for="priority">Priority</label>
+        <select id="priority"><option>normal</option><option>high</option><option>low</option></select></div>
+      <div class="field"><label for="body">Text</label><textarea id="body" rows="7"></textarea></div>
+      <div class="field" data-field="bodyHTML"><label for="bodyHTML">HTML</label><textarea id="bodyHTML" rows="4" spellcheck="false"></textarea></div>
+      <div class="buttons"><button type="submit">Send message</button></div>
+      <div id="send-status" role="status"></div>
+    </form>
+  </section>
+
+  <section id="queue" hidden>
+    <h2>Message queue</h2>
+    <p id="queue-note" class="notice" hidden></p>
+    <div id="queue-content">
+      <dl id="totals"></dl>
+      <div id="paused"></div>
+      <div id="failures"></div>
+      <h3>Find a message</h3>
+      <form id="lookup-form" class="inline">
+        <label for="queue-id">Queue ID</label>
+        <input id="queue-id" required autocomplete="off" spellcheck="false">
+        <button type="submit">Show</button>
+      </form>
+      <div id="message" role="status"></div>
+    </div>
+  </section>
+
+  <section id="actions" hidden>
+    <h2>Run an action</h2>
+    <p id="actions-note" class="notice" hidden>Running actions is turned off. Start the server with <code>--ui-actions</code> to use this page.</p>
+    <form id="action-form" hidden autocomplete="off">
+      <div class="pair">
+        <div class="field"><label for="protocol">Protocol</label><select id="protocol"></select></div>
+        <div class="field"><label for="action">Action</label><select id="action"></select></div>
+      </div>
+      <p id="action-help" class="hint"></p>
+      <div id="flags"></div>
+      <details id="more"><summary>More options</summary><div id="more-flags"></div></details>
+      <p class="hint">Empty fields use the settings of the server. If you change the server, user name or TLS checks, its stored passwords are not used.</p>
+      <div class="buttons"><button type="submit" id="run">Run</button><button type="button" id="stop" class="quiet" disabled>Stop</button></div>
+    </form>
+    <div id="result" hidden>
+      <h3 id="result-title" role="status"></h3>
+      <pre id="output" tabindex="0" aria-label="Output"></pre>
+    </div>
+  </section>
+</main>
+</body>
+</html>

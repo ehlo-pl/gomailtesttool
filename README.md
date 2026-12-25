@@ -6,7 +6,7 @@ Portable CLI for testing email infrastructure: SMTP, IMAP, POP3, JMAP, and Micro
 
 ## Note - see for some alternatives 
 
-it's some testing tool, not always consiered on real production (but it could be useful), rather for testing if my happy path is fullfiled. I would be happy if you use it, but please at least look on some [alternatives for gomailtesttool](ALTERNATIVES.md).
+it's some testing tool, not always consiered on real production (but it could be useful), rather for testing if my happy path is fullfiled. I would be happy if you use it, but please at least look on some [alternatives for gomailtesttool](docs/ALTERNATIVES.md).
 
 ## Commands
 
