@@ -3,6 +3,8 @@
 port: 8080
 listen: 127.0.0.1
 api-key: change-me
+# ui: true           # web interface at /ui/
+# ui-actions: false  # true lets it run protocol actions; see docs/protocols/serve.md
 
 # Persistent queue for all backends — see docs/queue.md
 # queue: auto   # auto (default), always or "off"

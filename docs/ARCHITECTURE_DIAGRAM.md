@@ -107,7 +107,14 @@ gomailtesttool/
 │   │   ├── send.go                   # Validation and direct sending, per backend
 │   │   ├── queue.go                  # Send or queue, idempotency keys, /queue
 │   │   ├── {smtp,msgraph,ews,gmail}_handler.go   # POST /<backend>/sendmail
+│   │   ├── ui.go                     # Settings for the web interface
 │   │   └── mcp.go                    # MCP tools, stdio transport
+│   │
+│   ├── webui/                        # Web interface of serve
+│   │   ├── webui.go                  # Static pages and routes
+│   │   ├── catalogue.go              # Offered actions and options, from the command tree
+│   │   ├── run.go                    # Runs an action as a child process, streams its output
+│   │   └── static/                   # HTML, CSS and JavaScript, embedded in the binary
 │   │
 │   ├── protocols/                    # Protocol implementations
 │   │   │                             # All: cmd.go, config.go, testconnect.go
@@ -439,7 +446,10 @@ gomailtest serve
   │   ├── POST /gmail/sendmail    ┘
   │   ├── GET  /queue             totals, paused routes, last failures
   │   ├── GET  /queue/{id}        state of one message
-  │   └── POST, GET, DELETE /mcp  MCP over Streamable HTTP (disable with --mcp=false)
+  │   ├── POST, GET, DELETE /mcp  MCP over Streamable HTTP (disable with --mcp=false)
+  │   ├── GET  /ui/               web interface, static files, no API key (disable with --ui=false)
+  │   ├── GET  /ui/api/actions    actions and options that can be run
+  │   └── POST /ui/api/run        run one, output as JSON lines; only with --ui-actions
   │
   └── MCP tools (HTTP, or stdio with --mcp-stdio)
       ├── smtp_sendmail, msgraph_sendmail, ews_sendmail, gmail_sendmail
@@ -461,6 +471,7 @@ queue.go  deliver()        queue mode, paused routes, Idempotency-Key
 
 - Requests carry only message content, never credentials.
 - JMAP has no endpoint, but the workers deliver JMAP messages queued on the command line.
+- The web interface starts `gomailtest <protocol> <action>` as a child process. Secrets go into its environment, other options into its arguments.
 - In stdio mode no HTTP server is started. Standard output carries only the MCP protocol.
 
 ## Applications

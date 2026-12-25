@@ -16,6 +16,7 @@ import (
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/gmail"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/msgraph"
 	"github.com/ehlo-pl/gomailtesttool/internal/protocols/smtp"
+	"github.com/ehlo-pl/gomailtesttool/internal/webui"
 	msgraphsdk "github.com/microsoftgraph/msgraph-sdk-go"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	gmailapi "google.golang.org/api/gmail/v1"
@@ -33,6 +34,7 @@ type Server struct {
 	logger      *slog.Logger
 	queue       *QueueOptions // nil unless UseQueue was called: messages are then sent at once
 	queueBroken bool          // the queue should be there but could not be opened
+	ui          *webui.UI     // nil unless UseUI was called
 }
 
 // New creates a Server. smtpBase, msgraphBase, ewsBase and gmailBase may be nil
@@ -49,6 +51,9 @@ func New(cfg *Config, smtpBase *smtp.Config, msgraphBase *msgraph.Config, graphC
 		logger:      logger,
 	}
 }
+
+// UseUI adds the web interface. Call it before Run.
+func (s *Server) UseUI(ui *webui.UI) { s.ui = ui }
 
 // Run starts the HTTP server and blocks until ctx is cancelled or the server errors.
 func (s *Server) Run(ctx context.Context) error {
@@ -111,13 +116,19 @@ func (s *Server) handler() http.Handler {
 		mux.Handle("DELETE /mcp", mcpHandler)
 	}
 
+	if s.ui != nil {
+		s.ui.Register(mux)
+	}
+
 	return s.apiKeyMiddleware(mux)
 }
 
-// apiKeyMiddleware enforces X-API-Key on all routes except /health and GET /.
+// apiKeyMiddleware enforces X-API-Key on all routes except /health, GET / and
+// the static files of the web interface.
 func (s *Server) apiKeyMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		exempt := r.URL.Path == "/health" || (r.URL.Path == "/" && r.Method == http.MethodGet)
+		exempt := r.URL.Path == "/health" || (r.URL.Path == "/" && r.Method == http.MethodGet) ||
+			(s.ui != nil && webui.IsPublic(r))
 		provided := r.Header.Get("X-API-Key")
 		// Fail closed: an empty configured key must never authenticate a request,
 		// even one sent without an X-API-Key header.
@@ -163,6 +174,7 @@ func (s *Server) handleSummary(w http.ResponseWriter, r *http.Request) {
 			{Method: "POST", Path: "/gmail/sendmail", Description: "Send email via the Gmail API (X-API-Key required)", Available: s.gmailBase != nil && s.gmailSvc != nil},
 			{Method: "GET", Path: "/queue", Description: "Queue totals; /queue/{id} shows one message (X-API-Key required)", Available: s.queue != nil},
 			{Method: "POST", Path: "/mcp", Description: "MCP (Streamable HTTP) endpoint exposing the sendmail tools (X-API-Key required)", Available: s.config.EnableMCP},
+			{Method: "GET", Path: "/ui/", Description: "Web interface (asks for the API key)", Available: s.ui != nil},
 		},
 	})
 }

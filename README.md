@@ -310,7 +310,7 @@ Use [DMARCanalyzer](apps/DMARCanalyzer/README.md) as a collection/reporting exam
 - [docs/protocols/ews.md](docs/protocols/ews.md) — EWS tool (on-premises Exchange)
 - [docs/protocols/msgraph.md](docs/protocols/msgraph.md) — Microsoft Graph tool
 - [docs/protocols/gmail.md](docs/protocols/gmail.md) — Gmail / Google Workspace tool
-- [docs/protocols/serve.md](docs/protocols/serve.md) — HTTP serve mode (REST API with X-API-Key)
+- [docs/protocols/serve.md](docs/protocols/serve.md) — HTTP serve mode (REST API with X-API-Key, MCP and a web interface)
 
 ### Companion Tools
 - [apps/DMARCanalyzer/README.md](apps/DMARCanalyzer/README.md) — `dmarcanalyzer`: collect DMARC aggregate reports (Graph, Gmail, IMAP, POP3) as .eml, store them in SQLite and summarize by period (text, Markdown, CSV, JSON, HTML)
