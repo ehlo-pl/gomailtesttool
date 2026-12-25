@@ -17,9 +17,9 @@ type Sections struct {
 }
 
 // EntryPath returns the path for a version's changelog entry.
-// e.g. "ChangeLog/3.2.0.md"
+// e.g. "docs/ChangeLog/3.2.0.md"
 func EntryPath(projectRoot, version string) string {
-	return filepath.Join(projectRoot, "ChangeLog", version+".md")
+	return filepath.Join(projectRoot, "docs", "ChangeLog", version+".md")
 }
 
 // CreateEntry writes a new changelog entry file.

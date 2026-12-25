@@ -265,8 +265,8 @@ All binary sizes verified to work correctly:
 
 ## References
 
-- [BUILD.md](BUILD.md) — Current build instructions
-- [Makefile](Makefile) — Build targets
+- [BUILD.md](../BUILD.md) — Current build instructions
+- [Makefile](../../Makefile) — Build targets
 - `go.mod` — Dependency manifest (127 total modules)
 - Go 1.25.0 documentation on build flags
 

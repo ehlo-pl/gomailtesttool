@@ -3,6 +3,7 @@
 # Use this override file together with docker-compose.serve-smtp.yml to enable the
 # MS Graph sendmail endpoint in addition to (or instead of) SMTP:
 #
+#   cd docs/docker
 #   docker compose -f docker-compose.serve-smtp.yml -f docker-compose.msgraph.yml up
 #
 # Required MS Graph environment variables:

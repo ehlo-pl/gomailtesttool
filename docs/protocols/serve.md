@@ -37,11 +37,13 @@ gomailtest serve [--port 8080] [--listen 127.0.0.1]
 | `--api-key` | `SERVE_API_KEY` | — | **Required.** Prefer `SERVE_API_KEY` to avoid exposing the key in command-line arguments; otherwise, value expected in the `X-API-Key` request header |
 | `--port` | `SERVE_PORT` | `8080` | HTTP listen port |
 | `--listen` | `SERVE_LISTEN` | `127.0.0.1` | Bind address (e.g., `0.0.0.0` to listen on all interfaces) |
+| `--ui` | `SERVE_UI` | `true` | Serve the [web interface](#web-interface) at `/ui/` |
+| `--ui-actions` | `SERVE_UI_ACTIONS` | `false` | Let the web interface [run protocol actions](#running-actions); needs a loopback `--listen` address |
 | `--queue` | `SERVE_QUEUE` | `auto` | `auto`: queue a message that the mail server could not accept for a temporary reason; `always`: queue every message; `off`: never. See [Message queue](../queue.md) for this and the other `--queue-*` flags |
 
 If you use `--api-key`, be aware that process-inspection tools may expose its value.
 
-The built-in HTTP server does not provide TLS. The API key is a shared bearer secret, not a user identity or per-caller authorization mechanism. All protected callers can invoke the available sendmail tools using the server's configured credentials. Restrict network access to authorized clients and follow the remote deployment requirements below. `GET /health` and `GET /` are unauthenticated.
+The built-in HTTP server does not provide TLS. The API key is a shared bearer secret, not a user identity or per-caller authorization mechanism. All protected callers can invoke the available sendmail tools using the server's configured credentials. Restrict network access to authorized clients and follow the remote deployment requirements below. `GET /health`, `GET /` and the static files of the web interface are unauthenticated.
 
 ## Secure Remote Deployments
 
@@ -89,7 +91,7 @@ Verify the SSH host key through a trusted channel. While the tunnel is active, R
 
 ## Authentication
 
-All endpoints except `GET /health` and `GET /` require the `X-API-Key` header:
+All endpoints except `GET /health`, `GET /` and the static files under `/ui/` require the `X-API-Key` header:
 
 ```
 X-API-Key: <value set via --api-key or SERVE_API_KEY>
@@ -107,6 +109,7 @@ Missing or incorrect keys return `401 Unauthorized`:
 |--------|------|---------------|-------------|
 | `GET` | `/health` | No | Health check |
 | `GET` | `/` | No | Lists available endpoints and their availability |
+| `GET` | `/ui/` | No | Web interface; it asks for the API key. Its own endpoints under `/ui/api/` need the key |
 | `POST` | `/smtp/sendmail` | Yes | Send email via SMTP |
 | `POST` | `/msgraph/sendmail` | Yes | Send email via Microsoft Graph |
 | `POST` | `/ews/sendmail` | Yes | Send email via EWS (on-premises Exchange / Exchange Online EWS) |
@@ -362,6 +365,33 @@ curl -X POST http://localhost:8080/gmail/sendmail \
 | `GMAILSCOPE` | Scope override (default `gmail.send`) |
 | `GMAILPROXY` | HTTP/HTTPS proxy URL |
 | `GMAILMAXRETRIES` / `GMAILRETRYDELAY` | Retry settings for 429/5xx responses |
+
+## Web Interface
+
+Open `http://127.0.0.1:8080/ui/` in a browser and enter the API key. The key is kept in that browser tab only and is sent in the `X-API-Key` header, as by any other client.
+
+- **Send:** sends a message through a configured backend, as the `sendmail` endpoints do.
+- **Queue:** shows the totals, paused servers, recent failures and the state of one message.
+- **Actions:** runs protocol actions, if that is enabled.
+
+`--ui=false` turns the web interface off. The rules for [remote deployments](#secure-remote-deployments) apply to it too: without TLS the key can be read on the network.
+
+### Running actions
+
+```bash
+gomailtest serve --ui-actions
+```
+
+The **Actions** page then offers the actions of all protocols in this build, with their options, and shows the output while they run. An action is a separate `gomailtest` process on the server.
+
+> **Security:** with `--ui-actions`, everyone who has the API key can read the configured mailboxes and connect from this computer to any mail server. The option is therefore off by default and refuses to start unless `--listen` is a loopback address. A reverse proxy or tunnel to that address makes the actions available to its users as well.
+
+- **Settings:** an empty field uses the setting of the server: its `SMTP*`, `IMAP*`, ... variables, or the section `smtp`, `imap`, ... of `--config`. The page shows only that a value is set, not the value.
+- **Stored passwords stay with their server:** if you fill in an option that affects where or how the action connects, such as `host`, `username`, `proxy` or `skipverify`, passwords, tokens and certificates of the server are not used. Enter them in the form.
+- **Not available:** `deletemessages`, `removemessages`, `exportbearertoken`, options that delete messages, options that name files on the server (attachments, templates, certificates, export directory), and logins that need a browser at the server.
+- **Exports** are written to the default directory on the server; the output names it.
+- **Messages** sent by an action use the queue of the server.
+- **Limits:** 4 actions at the same time, 15 minutes and 4 MB of output for each. Closing the page or **Stop** ends the action. A message that was being sent at that moment may still be delivered.
 
 ## Queued Delivery
 

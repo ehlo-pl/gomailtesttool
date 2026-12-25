@@ -6,7 +6,7 @@ Portable CLI for testing email infrastructure: SMTP, IMAP, POP3, JMAP, and Micro
 
 ## Note - see for some alternatives 
 
-it's some testing tool, not always consiered on real production (but it could be useful), rather for testing if my happy path is fullfiled. I would be happy if you use it, but please at least look on some [alternatives for gomailtesttool](ALTERNATIVES.md).
+it's some testing tool, not always consiered on real production (but it could be useful), rather for testing if my happy path is fullfiled. I would be happy if you use it, but please at least look on some [alternatives for gomailtesttool](docs/ALTERNATIVES.md).
 
 ## Commands
 
@@ -310,7 +310,7 @@ Use [DMARCanalyzer](apps/DMARCanalyzer/README.md) as a collection/reporting exam
 - [docs/protocols/ews.md](docs/protocols/ews.md) — EWS tool (on-premises Exchange)
 - [docs/protocols/msgraph.md](docs/protocols/msgraph.md) — Microsoft Graph tool
 - [docs/protocols/gmail.md](docs/protocols/gmail.md) — Gmail / Google Workspace tool
-- [docs/protocols/serve.md](docs/protocols/serve.md) — HTTP serve mode (REST API with X-API-Key)
+- [docs/protocols/serve.md](docs/protocols/serve.md) — HTTP serve mode (REST API with X-API-Key, MCP and a web interface)
 
 ### Companion Tools
 - [apps/DMARCanalyzer/README.md](apps/DMARCanalyzer/README.md) — `dmarcanalyzer`: collect DMARC aggregate reports (Graph, Gmail, IMAP, POP3) as .eml, store them in SQLite and summarize by period (text, Markdown, CSV, JSON, HTML)

@@ -13,6 +13,7 @@ Instructions for AI coding agents and contributors. This file is the single sour
 | `internal/common/` | Shared packages: logging, sending, fetching, TLS, validation, ... |
 | `internal/queue/`, `internal/queuecmd/`, `internal/backends/` | Message queue and its workers |
 | `internal/serve/` | HTTP and MCP server |
+| `internal/webui/` | Web interface of the server; list every new protocol action there |
 | `apps/<name>/` | Applications, each with its own `cmd/` and `internal/` |
 
 [docs/ARCHITECTURE_DIAGRAM.md](docs/ARCHITECTURE_DIAGRAM.md) has the details, including which package may import which.
@@ -59,7 +60,7 @@ A change that users notice includes its documentation:
 
 - `docs/protocols/<name>.md`, `docs/actions/<action>.md`, `docs/queue.md`, or the README of the application
 - examples in `docs/config-examples/` and `docs/env-examples/` for new settings
-- `ChangeLog/<version>.md`
+- `docs/ChangeLog/<version>.md`
 - `docs/ARCHITECTURE_DIAGRAM.md` if packages, commands or build steps change
 
 ## Versions and Git

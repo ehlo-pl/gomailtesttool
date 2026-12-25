@@ -1,7 +1,7 @@
 # docker-compose.serve-smtp.yml — gomailtest serve (SMTP backend)
 #
-# Copy .env.example to .env and fill in values before running:
-#   docker compose up
+# In docs/docker, copy .env.example to .env and fill in the values. Then run there:
+#   docker compose -f docker-compose.serve-smtp.yml up
 #
 # Required environment variables:
 #   SERVE_API_KEY   — X-API-Key header value required by all non-health endpoints
@@ -16,11 +16,14 @@
 # could not accept yet on the gomailtest-queue volume and delivers them later;
 # always stores every message, off none (docs/queue.md).
 
+# Fixed, so that the queue volume does not depend on the name of this directory.
+name: gomailtesttool
+
 services:
   gomailtest-serve:
     build:
-      context: .
-      dockerfile: Dockerfile
+      context: ../..
+      dockerfile: docs/docker/Dockerfile
     image: gomailtest:latest
     command: ["serve"]
     ports:

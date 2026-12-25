@@ -37,8 +37,13 @@ HTTP endpoints:
   POST /gmail/sendmail   send email via the Gmail API
   GET  /queue            totals of the message queue (unless --queue=off)
   GET  /queue/{id}       delivery state of a queued message (unless --queue=off)
+  GET  /ui/              web interface for a browser (unless --ui=false)
 
-All non-health endpoints require the X-API-Key header.
+All non-health endpoints require the X-API-Key header. The web interface asks for the key.
+
+With --ui-actions the web interface can also run protocol actions such as testconnect or
+listmail on this computer. The API key then gives access to much more than sending mail,
+so this is off by default and needs a loopback --listen address.
 
 By default (--queue=auto) a message that the mail server could not accept because of a
 temporary problem is stored in a persistent queue, unencrypted, and delivered later; the
@@ -65,6 +70,8 @@ The same sendmail capabilities are also exposed over MCP (Model Context Protocol
 				Listen:    v.GetString("listen"),
 				APIKey:    v.GetString("api-key"),
 				EnableMCP: v.GetBool("mcp"),
+				EnableUI:  v.GetBool("ui"),
+				UIActions: v.GetBool("ui-actions"),
 			}
 			mcpStdio := v.GetBool("mcp-stdio")
 
@@ -83,6 +90,9 @@ The same sendmail capabilities are also exposed over MCP (Model Context Protocol
 			// subprocess with no listening socket, so it is not required there.
 			if !mcpStdio && cfg.APIKey == "" {
 				return fmt.Errorf("--api-key (or SERVE_API_KEY env var) is required")
+			}
+			if err := checkUI(cfg); !mcpStdio && err != nil {
+				return err
 			}
 
 			ctx, cancel := bootstrap.SetupSignalContext()
@@ -135,6 +145,13 @@ The same sendmail capabilities are also exposed over MCP (Model Context Protocol
 			if mcpStdio {
 				return srv.RunMCPStdio(ctx, os.Stdin, mcpStdout)
 			}
+			if cfg.EnableUI {
+				ui, err := newUI(ctx, cmd.Root(), v, cfg, mode, slogger)
+				if err != nil {
+					return err
+				}
+				srv.UseUI(ui)
+			}
 			return srv.Run(ctx)
 		},
 	}
@@ -144,6 +161,9 @@ The same sendmail capabilities are also exposed over MCP (Model Context Protocol
 	cmd.Flags().String("api-key", "", "Required X-API-Key header value (env: SERVE_API_KEY)")
 	cmd.Flags().Bool("mcp", true, "Mount the MCP (Streamable HTTP) endpoint at /mcp on the HTTP server (env: SERVE_MCP)")
 	cmd.Flags().Bool("mcp-stdio", false, "Run as an MCP server over stdio instead of the HTTP server; no API key required (env: SERVE_MCP_STDIO)")
+
+	cmd.Flags().Bool("ui", true, "Serve the web interface at /ui/ (env: SERVE_UI)")
+	cmd.Flags().Bool("ui-actions", false, "Let the web interface run protocol actions such as testconnect and listmail; needs a loopback --listen address (env: SERVE_UI_ACTIONS)")
 
 	queue.RegisterModeFlag(cmd, "SERVE_QUEUE")
 	queue.RegisterMaxAgeFlag(cmd)
@@ -159,6 +179,8 @@ The same sendmail capabilities are also exposed over MCP (Model Context Protocol
 	_ = v.BindEnv("api-key", "SERVE_API_KEY")
 	_ = v.BindEnv("mcp", "SERVE_MCP")
 	_ = v.BindEnv("mcp-stdio", "SERVE_MCP_STDIO")
+	_ = v.BindEnv("ui", "SERVE_UI")
+	_ = v.BindEnv("ui-actions", "SERVE_UI_ACTIONS")
 
 	return cmd
 }
