@@ -46,3 +46,4 @@ go.work.sum
 .agents/
 # Skills lock file
 skills-lock.json
+.idea
