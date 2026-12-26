@@ -2,7 +2,7 @@
 
 const $ = id => document.getElementById(id);
 const pages = ['send', 'queue', 'actions'];
-let key = sessionStorage.getItem('apiKey') || '';
+let key = '';
 let protocols = [];
 let running = null; // AbortController of the action in progress
 let queueTimer = 0;
@@ -60,7 +60,6 @@ function logout(message = '') {
 async function start() {
   const actions = await readJSON(await api('api/actions'));
   const summary = await readJSON(await api('../'));
-  sessionStorage.setItem('apiKey', key);
   $('version').textContent = summary.version;
   fillBackends(summary.endpoints);
   fillProtocols(actions);
