@@ -89,7 +89,8 @@ Report a conduct concern to the maintainer privately, at the contact address in 
 
 ## Where to read more
 
-- [README](../README.md): what the tools do, installation, and rules for companion applications
+- [README](../README.md): what the tools do and installation
+- [Applications](../src/apps/README.md): the companion applications and the rules for them
 - [AGENTS.md](../AGENTS.md): how to build, test, and change the code
 - [Architecture](../docs/ARCHITECTURE_DIAGRAM.md): packages and data flow
 - [Security policy](SECURITY.md): threat model and private vulnerability reporting

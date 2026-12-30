@@ -45,7 +45,7 @@ go -C src vet ./...
 - **Files:** write exported messages with `export.WriteUnique`; delete an original only after its copy is saved.
 - **Sending errors:** attach a `send.Verdict`. If it is not certain that the server refused the message, the verdict is `Temporary`, because sending again could deliver it twice.
 - **Network:** pass the context through and set time limits on every read.
-- **Applications:** follow the rules for companion applications in [README.md](README.md).
+- **Applications:** follow the rules for companion applications in [src/apps/README.md](src/apps/README.md#rules-for-applications-built-on-gomailtesttool).
 
 Follow [SECURITY.md](.github/SECURITY.md) for the threat model.
 
