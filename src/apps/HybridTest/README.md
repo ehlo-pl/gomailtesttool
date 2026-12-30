@@ -83,6 +83,26 @@ $env:HYB_OP1_PASSWORD = Read-Host -AsSecureString | ConvertFrom-SecureString -As
 Secrets are read from environment variables (`${NAME}` in the YAML); they are
 never accepted on the command line and are masked in all output.
 
+### Saved secrets for manual runs (Windows)
+
+[`Invoke-HybridTest.ps1`](Invoke-HybridTest.ps1) asks once for every `${NAME}`
+in the config file, saves the values and runs `hybridtest` with them:
+
+```powershell
+.\Invoke-HybridTest.ps1 -Config .\hybrid.yaml validate --connect
+.\Invoke-HybridTest.ps1 -Config .\hybrid.yaml run --suite access
+```
+
+- The values are in `hybrid.yaml.secrets.xml`, encrypted by Windows (DPAPI):
+  only the same user on the same computer can read them.
+- They are environment variables only while `hybridtest` runs. A variable that
+  is already set is used as it is and is not saved.
+- `-Reset` asks for all values again, for example after a password change.
+  `-Exe` names the program if it is not in the `PATH`.
+- The script is in the repository, not in the release archives.
+- Let only trusted users edit the config file: someone who changes `host` can
+  have the password sent to another server.
+
 ## Commands and flags
 
 | Command | Purpose |
@@ -168,6 +188,7 @@ for a commented example.
 
 ```
 src/apps/HybridTest/
+  Invoke-HybridTest.ps1   runs hybridtest with saved secrets (Windows)
   cmd/hybridtest/         main
   internal/cli/           cobra commands: run, list, validate
   internal/config/        YAML plan: endpoints, mailboxes, expect, mailflow, freebusy

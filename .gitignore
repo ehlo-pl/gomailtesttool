@@ -36,6 +36,8 @@ go.work.sum
 # env file
 .env
 .env.d/
+# Secrets saved by Invoke-HybridTest.ps1
+*.secrets.xml
 
 # Editor/IDE
 # .idea/
